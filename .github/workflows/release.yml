@@ -1,5 +1,5 @@
 # main に push(= develop → main の PR をマージ)されたら、10 個のイメージを、ビルドして、GHCR に push する。
-# イメージ: backend、worker、watcher、auth、logcollector、accessstats、exporter、admin、frontend、migrate(ghcr.io/<リポジトリ>/<名前>)。
+# イメージ: backend、worker、watcher、auth、logcollector、accessstats、exporter、tunnel、admin、frontend、migrate(ghcr.io/<リポジトリ>/<名前>)。
 # タグ: sha-<コミットの短い SHA> と latest。そのあと、deploy/kustomization.yaml の newTag を、今回の sha-… に書き換えて、main にコミットする(update-tags)。
 name: release
 
@@ -49,6 +49,8 @@ jobs:
             dockerfile: accessstats/dockerfile
           - name: exporter
             dockerfile: exporter/dockerfile
+          - name: tunnel
+            dockerfile: tunnel/dockerfile
           - name: admin
             dockerfile: admin/dockerfile
           - name: frontend
