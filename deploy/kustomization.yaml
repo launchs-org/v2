@@ -56,14 +56,14 @@ replicas:
 # イメージのタグ。main に push されるたび、sha-<コミットの短い SHA> と latest が、GHCR に push される(.github/workflows/release.yml)。
 # 本番では、latest ではなく、sha-… を指定して、固定する(どのコミットが動いているかが、分かるように)。
 images:
-  - {name: ghcr.io/launchs-org/v2/backend, newTag: sha-5205bf7}
-  - {name: ghcr.io/launchs-org/v2/worker, newTag: sha-5205bf7}
-  - {name: ghcr.io/launchs-org/v2/watcher, newTag: sha-5205bf7}
-  - {name: ghcr.io/launchs-org/v2/logcollector, newTag: sha-5205bf7}
-  - {name: ghcr.io/launchs-org/v2/accessstats, newTag: sha-5205bf7}
-  - {name: ghcr.io/launchs-org/v2/exporter, newTag: sha-5205bf7}
-  - {name: ghcr.io/launchs-org/v2/tunnel, newTag: sha-5205bf7}
-  - {name: ghcr.io/launchs-org/v2/admin, newTag: sha-5205bf7}
-  - {name: ghcr.io/launchs-org/v2/auth, newTag: sha-5205bf7}
-  - {name: ghcr.io/launchs-org/v2/frontend, newTag: sha-5205bf7}
-  - {name: ghcr.io/launchs-org/v2/migrate, newTag: sha-5205bf7}
+  - {name: ghcr.io/launchs-org/v2/backend, newTag: sha-8f1f690}
+  - {name: ghcr.io/launchs-org/v2/worker, newTag: sha-8f1f690}
+  - {name: ghcr.io/launchs-org/v2/watcher, newTag: sha-8f1f690}
+  - {name: ghcr.io/launchs-org/v2/logcollector, newTag: sha-8f1f690}
+  - {name: ghcr.io/launchs-org/v2/accessstats, newTag: sha-8f1f690}
+  - {name: ghcr.io/launchs-org/v2/exporter, newTag: sha-8f1f690}
+  - {name: ghcr.io/launchs-org/v2/tunnel, newTag: sha-8f1f690}
+  - {name: ghcr.io/launchs-org/v2/admin, newTag: sha-8f1f690}
+  - {name: ghcr.io/launchs-org/v2/auth, newTag: sha-8f1f690}
+  - {name: ghcr.io/launchs-org/v2/frontend, newTag: sha-8f1f690}
+  - {name: ghcr.io/launchs-org/v2/migrate, newTag: sha-8f1f690}
