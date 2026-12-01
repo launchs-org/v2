@@ -49,6 +49,8 @@ export function DeployTunnelCard({ deployId }: { deployId: string }) {
   const options = issuedToken ? { origin, deployId, remotePort: remoteNumber, localPort: localNumber, token: issuedToken } : null
   const command = options ? websocatCommand(options) : ""
   const mysqlExample = `mysql -h 127.0.0.1 -P ${localPort} -u root -p`
+  // CLI(launchs)を入れている人向けの、同じ意味のコマンド(環境変数で、接続先とトークンを渡す)。
+  const cliCommand = options ? `export LAUNCHS_URL=${origin}\nexport LAUNCHS_TOKEN=${options.token}\nlaunchs forward ${deployId} ${localPort}:${remotePort}` : ""
 
   return (
     <div className="card pad col" style={{ gap: 12 }}>
@@ -66,6 +68,11 @@ export function DeployTunnelCard({ deployId }: { deployId: string }) {
           <div className="col" style={{ gap: 16 }}>
             <div className="note" style={{ padding: "12px 14px", background: "var(--panel2)", borderRadius: 8, fontSize: 13.5 }}>
               <b>トークンは、このときだけ表示されます。</b><div className="mut">このコマンドには、{TOKEN_DAYS} 日間、この deploy にだけつなげるトークンが入っています。パスワードと同じ秘密なので、他の人に見せないでください。あとから、アカウント設定の「API トークン」で、失効できます。</div>
+            </div>
+            <div className="col" style={{ gap: 6 }}>
+              <div className="row"><b style={{ fontSize: 13 }}>CLI(launchs)を入れている場合は、これだけ</b><span className="grow" /><CopyButton text={cliCommand} label="コマンドをコピー" /></div>
+              <pre className="codebox" style={{ whiteSpace: "pre-wrap", wordBreak: "break-all", margin: 0 }}>{cliCommand}</pre>
+              <div className="faint" style={{ fontSize: 12.5 }}>CLI は、アカウント設定の「CLI と AI から使う」から、入れられます。入れていない場合は、下の websocat で、つなげます。</div>
             </div>
             <div className="col" style={{ gap: 6 }}>
               <b style={{ fontSize: 13 }}>① websocat をインストールする(最初の 1 回だけ)</b>

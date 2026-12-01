@@ -17,7 +17,26 @@ launchs で動かしているアプリ(例: MySQL)は、ふつう、インター
 パソコンと launchs の間は、暗号化された通信(WebSocket)で、つながります。アプリのポートを、インターネットに公開するわけではありません。つないでいる間だけ、あなたのパソコンから、そのアプリに、つながります。
 :::
 
-## つなぎ方
+## CLI で、つなぐ(おすすめ)
+
+[CLI](cli.md)(`launchs`)を入れているなら、**1 つのコマンド**で、つなげます(websocat は、要りません)。トークンは、deploy の「手元からつなぐ」で、その deploy だけにつなげるものを、作れます(権限「Pod への接続」)。
+
+```
+export LAUNCHS_URL=https://あなたの-launchs-の-URL
+export LAUNCHS_TOKEN=lkt_…
+
+# つないだままにする(止めるときは Ctrl+C)
+launchs forward deploy-… 13306:3306
+
+# つないだ状態で、コマンドを 1 つ実行して、終わったら、つなぎも閉じる
+launchs forward deploy-… 3306 -- mysql -h '{host}' -P '{port}' -u root -p データベース名 < dump.sql
+```
+
+`{host}` と `{port}` は、手元のアドレスとポートに置き換わります。ローカルのポートを省くと、空いているポートが選ばれます。コマンドの終了コードが、そのまま、`launchs` の終了コードになります。AI(Claude など)に任せるときも、この形が使えます。
+
+## websocat で、つなぐ
+
+CLI を入れない場合は、既存のツール websocat でも、つなげます。
 
 :::steps
 1. **websocat をインストールする(最初の 1 回だけ)**

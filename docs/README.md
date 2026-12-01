@@ -50,6 +50,7 @@ home: true
 | [CI/CD をする方法](cicd.md) | テスト・ビルド・入れ替えまでを、自動にする |
 | [アカウントと上限](account.md) | ログインのきまりと、作れる数の上限(クォータ) |
 | [API と自動デプロイ](api.md) | API の一覧と、webhook による自動デプロイ |
+| [CLI と AI から使う](cli.md) | ターミナルから操作する。Claude などの AI に任せる |
 
 ### 管理者の方へ
 
@@ -68,6 +69,7 @@ home: true
 - **とにかく動かしたい** → [最初にデプロイする方法](first-deploy.md)
 - **言葉を知りたい** → [コンテナ](what-is-container.md)、[ボリューム](what-is-volume.md)、[Service](what-is-service.md)、[Ingress](what-is-ingress.md)、[ConfigMap](what-is-configmap.md)、[タグ](what-is-tag.md)、[タスク](what-is-task.md)、[メトリクス](metrics.md)
 - **環境変数を、まとめて入れたい** → [.env ファイルで環境変数を入れる](env-file.md)
+- **ターミナルや AI から操作したい** → [CLI と AI から使う](cli.md)
 - **今の MySQL のデータを移したい** → [手元からつなぐ](connect.md)
 - **データベースを使いたい** → [DBを使う場合](database.md)
 - **push で自動デプロイしたい** → [GitHub との連携](github.md)、[CI/CD をする方法](cicd.md)

@@ -1,6 +1,24 @@
 # CLI と、Pod への接続(設計メモ)
 
-状態: **段階 1(forward と、websocat での利用)は、実装済み**。自作の CLI(`cli/`)と、`exec` は、未実装(設計のまま)。手元の CLI(`launchs`)から、deploy の Pod の中に入ったり、Pod のポートにつないだりできるようにする。いまは、中に入るには、code-server をデプロイするしかない。
+状態: **段階 1(forward と、websocat での利用)と、CLI(`cli/`。AI が使える形)は、実装済み**。`exec` は、未実装(設計のまま)。CLI の実装は、下の「CLI の実装(AI が使える形)」。手元の CLI(`launchs`)から、deploy の Pod の中に入ったり、Pod のポートにつないだりできるようにする。いまは、中に入るには、code-server をデプロイするしかない。
+
+## CLI の実装(AI が使える形)
+
+- **場所と作り**: `cli/src/`(Go。標準ライブラリと `coder/websocket` だけ)。`cli`(コマンドの型、引数の読み取り、終了コード、出力)← `commands`(コマンド)← `app`(共通のオプション、help、エラーの出力)。`client`(API の呼び出し、ページ送り)、`config`(設定ファイル。0600)、`dotenv`(`.env` の読み取り。画面の `lib/dotenv.ts` と同じ書き方)、`forward`(WebSocket の中継)、`guide`(埋め込みのガイド。`*.md`)。
+- **AI のための決まり**(`docs/cli.md`、`cli/src/guide/agent.md`):
+  - **`--json`**(`LAUNCHS_JSON=1`)で、結果は JSON、失敗は標準エラーに `{"error":{"kind","message","exitCode"}}`。`--json` のとき、補足の出力(進み具合)は出さない(標準エラーが、エラーの JSON だけになる)。
+  - **終了コード**: 0 成功 / 1 失敗 / 2 使い方 / 3 認証・権限 / 4 無い / 5 状態に合わない / 6 つながらない / 7 待ちの失敗・時間切れ / 8 入力が不正。`kind` は、サーバーの error の code か、CLI の種類(`usage`、`wait_failed`、`wait_timeout`、`not_logged_in`、`network`)。
+  - **質問で止まらない**。元に戻せない操作(`Destructive`)は、`--yes` が無ければ、何も送らずに、使い方の間違い(2)で断る。AI は、利用者に確認してから、`--yes` を付ける(ガイドに書いてある)。
+  - **`launchs commands --json`** が、全てのコマンド(名前、説明、使い方、オプション、例、`destructive`、`mutates`)と、終了コードを、機械が読める形で返す。**コマンドを足したら、`Destructive` と `Mutates` を、正しく付ける**(試験が、破壊的なものの印を確かめる)。
+  - **`launchs guide`**(`agent`、`workflows`、`api`、`troubleshooting`、`all`)が、AI 向けの使い方。**コマンドや API を変えたら、`cli/src/guide/*.md` も直す**。
+- **全ての API に届く**: 専用のコマンド(projects、deploys、deploys env、services、ingresses、publish、volumes、templates、quota、forward)に無い操作は、`launchs api <METHOD> <パス> -d JSON`(パスの `/api/v1` は省ける。`--paginate`)。
+- **待つ操作**: `--wait`(deploy、Service、Ingress の状態を、2 秒ごとに見る。`failed` と時間切れは 7)。
+- **forward**: CLI に組み込み(websocat は、要らない)。`launchs forward <deploy> [<ローカル>:]<リモート> [-- コマンド]`。コマンドつきは、つないだ状態で実行し、終了コードを引き継ぐ。`{host}`、`{port}` を置き換える。
+- **認証**: 環境変数 `LAUNCHS_URL`、`LAUNCHS_TOKEN`(AI やスクリプト向け)か、`launchs login`(設定ファイル。権限 0600)。API トークンは、画面で発行する(CLI から発行はできない。発行は、ログインした利用者だけ)。
+- **スキル**: `launchs skills install [--scope user|project] [--dir] [--force]`、`show`、`uninstall`。Claude Code の skills(`~/.claude/skills/launchs/SKILL.md` と `references/`)を置く。本文は `cli/src/guide/SKILL.md`(frontmatter の `description` が、Claude が使う場面を決める)と、4 つのガイド。違う内容があるときは `--force` が無いと上書きしない(5)。**ガイドや SKILL.md を直したら、`skills install --force` で更新できる**。
+- **配布**: `.github/workflows/cli-release.yml`(タグ `cli-v<版>` で、各 OS × amd64/arm64 を作り、Releases に置く。チェックサム付き)と `cli/install.sh`(チェックサムを確かめて置く)。**リリースの実機での確認(タグを打って、install.sh を通す)は、まだ**。手元のビルドは `task cli:build`、試験は `task cli:test`。
+- **試験**: `cli/src/app/app_test.go` が、偽の API(httptest)に対して、コマンドを通しで実行する(終了コード、JSON、`--yes`、`--wait`、publish、env のマージ、api、login、guide)。`forward` は、偽の tunnel(WebSocket)で往復を確かめる。**本物の launchs に対する通しの確認は、まだ**。
+- **画面**: アカウント設定の「CLI と AI から使う」(`components/cli-section.tsx`。インストールのコマンド、環境変数、AI に渡す指示=`lib/cli-prompt.ts`)。
 
 ## 段階 1 の実装メモ(実装済みの部分と、設計との違い)
 
