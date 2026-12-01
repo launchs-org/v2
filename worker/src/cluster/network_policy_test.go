@@ -42,10 +42,15 @@ func TestBuildIsolationPolicy(testingT *testing.T) {
 		}
 	})
 
-	testingT.Run("入る通信は、同じ namespace だけ(外の中継の namespace が無ければ)", func(subTest *testing.T) {
+	testingT.Run("入る通信は、同じ namespace と、launchs の backend・tunnel だけ(外の中継の namespace が無ければ)", func(subTest *testing.T) {
 		policy := buildIsolationPolicy(validNamespaceName, "", nil)
-		if len(policy.Spec.Ingress) != 1 || len(policy.Spec.Ingress[0].From) != 1 {
-			subTest.Fatalf("規則は1つで、相手も1つのはず: %+v", policy.Spec.Ingress)
+		if len(policy.Spec.Ingress) != 1 || len(policy.Spec.Ingress[0].From) != 2 {
+			subTest.Fatalf("規則は1つで、相手は2つのはず: %+v", policy.Spec.Ingress)
+		}
+		// 2つ目は、namespace launchs の、backend と tunnel の Pod だけ。
+		system := policy.Spec.Ingress[0].From[1]
+		if system.NamespaceSelector == nil || system.NamespaceSelector.MatchLabels[namespaceNameLabel] != "launchs" || system.PodSelector == nil || len(system.PodSelector.MatchExpressions) != 1 || len(system.PodSelector.MatchExpressions[0].Values) != 2 {
+			subTest.Errorf("launchs の backend と tunnel だけのはず: %+v", system)
 		}
 		peer := policy.Spec.Ingress[0].From[0]
 		if peer.PodSelector == nil || peer.NamespaceSelector != nil || peer.IPBlock != nil {
@@ -56,7 +61,7 @@ func TestBuildIsolationPolicy(testingT *testing.T) {
 	testingT.Run("外の中継の namespace(Traefik など)を指定すると、そこからの通信も許可する", func(subTest *testing.T) {
 		policy := buildIsolationPolicy(validNamespaceName, "traefik", nil)
 		peers := policy.Spec.Ingress[0].From
-		if len(peers) != 2 || peers[1].NamespaceSelector == nil || peers[1].NamespaceSelector.MatchLabels[namespaceNameLabel] != "traefik" || peers[1].PodSelector != nil {
+		if len(peers) != 3 || peers[1].NamespaceSelector == nil || peers[1].NamespaceSelector.MatchLabels[namespaceNameLabel] != "traefik" || peers[1].PodSelector != nil {
 			subTest.Errorf("traefik の namespace 全体を、2つ目の相手に足すはず: %+v", peers)
 		}
 	})
@@ -193,7 +198,7 @@ func TestEnsureNamespaceAppliesIsolationPolicy(testingT *testing.T) {
 		fakeClientset := fake.NewSimpleClientset()
 		_ = NewKubernetesDeploymentOperator(fakeClientset, OperatorSettings{}).EnsureNamespace(ctx, validNamespaceName)
 		before, _ := getIsolationPolicy(fakeClientset, validNamespaceName)
-		if len(before.Spec.Ingress[0].From) != 1 {
+		if len(before.Spec.Ingress[0].From) != 2 {
 			subTest.Fatalf("最初は、同じ namespace だけのはず")
 		}
 
@@ -201,7 +206,7 @@ func TestEnsureNamespaceAppliesIsolationPolicy(testingT *testing.T) {
 			subTest.Fatalf("成功するはず: %v", ensureError)
 		}
 		after, _ := getIsolationPolicy(fakeClientset, validNamespaceName)
-		if len(after.Spec.Ingress[0].From) != 2 {
+		if len(after.Spec.Ingress[0].From) != 3 {
 			subTest.Errorf("traefik が足されるはず: %+v", after.Spec.Ingress[0].From)
 		}
 	})

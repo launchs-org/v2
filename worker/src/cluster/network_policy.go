@@ -26,13 +26,23 @@ const (
 	dnsPodLabelName  = "k8s-app"
 	dnsPodLabelValue = "kube-dns"
 	dnsPortNumber    = 53
+
+	// systemNamespace は、launchs 本体(backend、tunnel など)が動く namespace(deploy/namespace.yaml)。
+	systemNamespace = "launchs"
+	// systemPodLabelName は、本体の Pod の名前を表すラベル。
+	systemPodLabelName = "app.kubernetes.io/name"
 )
+
+// systemIngressPodNames は、プロジェクトの Pod への入ってくる通信を許可する、本体の Pod の名前(ラベルの値)。
+// backend(deploy の操作や確認)と tunnel(手元のツールの接続の中継)だけで、他の本体の Pod は許可しない。
+var systemIngressPodNames = []string{"backend", "tunnel"}
 
 // buildIsolationPolicy は、プロジェクトの namespace を、他から隔離する NetworkPolicy を組み立てる。
 //
 // namespace の中の全ての Pod に、次を適用する(Cilium は、ポリシーが選んだ Pod だけを隔離するので、これが無いと、
 // 全ての通信が許可される)。
-//   - 入ってくる通信: 同じ namespace の Pod から。ingressNamespace があれば、その namespace(Traefik など)からも
+//   - 入ってくる通信: 同じ namespace の Pod から。ingressNamespace があれば、その namespace(Traefik など)からも。
+//     namespace launchs の backend と tunnel の Pod からも(tunnel は、手元のツールの接続を中継する)
 //   - 出ていく通信: 同じ namespace の Pod、クラスターの DNS(UDP と TCP の 53)、インターネット(内部のネットワークを除く)
 //
 // 他のプロジェクト、システムの Pod、ノードの IP への通信は、止まる。
@@ -57,6 +67,14 @@ func buildIsolationPolicy(namespaceName string, ingressNamespace string, blocked
 			NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{namespaceNameLabel: ingressNamespace}},
 		})
 	}
+
+	// launchs 本体の backend と tunnel(namespace launchs の、その名前の Pod)からも許可する。
+	ingressPeers = append(ingressPeers, networkingv1.NetworkPolicyPeer{
+		NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{namespaceNameLabel: systemNamespace}},
+		PodSelector: &metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{
+			{Key: systemPodLabelName, Operator: metav1.LabelSelectorOpIn, Values: append([]string(nil), systemIngressPodNames...)},
+		}},
+	})
 
 	// ----- 出ていく通信 -----
 	udp, tcp := corev1.ProtocolUDP, corev1.ProtocolTCP
