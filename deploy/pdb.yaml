@@ -80,6 +80,17 @@ spec:
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
+  name: tunnel
+  namespace: launchs
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tunnel
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
   name: frontend
   namespace: launchs
 spec:

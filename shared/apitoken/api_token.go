@@ -35,6 +35,13 @@ const (
 	// ScopeDeployImage は、deploy のイメージの更新(PUT /deploy/:deployId/image と webhook)だけを許す scope。deploy 用のトークン。
 	ScopeDeployImage = "deploy:image"
 
+	// ScopeShell は、手元の CLI やツールから、deploy の Pod につなぐ(tunnel コンテナの /tunnel/v1/…)ための scope。
+	// コンテナの中を丸ごと操作できる強い権限なので、write には含めない(write でも、つなげない)。/api/v1 の操作は、何も許さない。
+	ScopeShell = "shell"
+
+	// MaximumShellLifetime は、shell を含むトークンの、有効期限の最長(発行から)。期限は、必ず付ける。
+	MaximumShellLifetime = 90 * 24 * time.Hour
+
 	// MinimumSecretLength は、署名の秘密の最低の長さ(バイト)。HS512 のハッシュの長さ(64 バイト)に合わせる。
 	MinimumSecretLength = 64
 
@@ -55,7 +62,7 @@ type Claims struct {
 	// Type は、トークンの種類(常に "api")。
 	Type string `json:"type"`
 
-	// Scope は、許す操作(ScopeRead、ScopeWrite、ScopeDeployImage)。
+	// Scope は、許す操作(ScopeRead、ScopeWrite、ScopeDeployImage、ScopeShell)。
 	Scope []string `json:"scope"`
 
 	// Deploys は、操作できる deploy の ID。空なら、絞らない。
@@ -73,8 +80,8 @@ type Claims struct {
 // 戻り値:
 //   - 受け付ける値なら true。
 func ValidScope(scope string) bool {
-	// 3つのどれかなら、受け付ける。
-	return scope == ScopeRead || scope == ScopeWrite || scope == ScopeDeployImage
+	// 4つのどれかなら、受け付ける。
+	return scope == ScopeRead || scope == ScopeWrite || scope == ScopeDeployImage || scope == ScopeShell
 }
 
 // Signer は、API トークンを発行し、検証する。
@@ -221,4 +228,34 @@ func (claims *Claims) allowsOperation(method string, routePath string) bool {
 func (claims *Claims) HasScope(scope string) bool {
 	// scope の一覧に含まれるかを返す。
 	return slices.Contains(claims.Scope, scope)
+}
+
+// AuthorizeShell は、トークンが、その deploy に tunnel でつなぐことを許されるかを判定する。
+//
+// scope に shell があることが必須(write だけでは、つなげない)。対象を絞っているときは、
+// deploy の ID か、その deploy が属するプロジェクトの ID が、許した範囲にあることを求める。
+//
+// 引数:
+//   - deployID: つなぐ deploy の ID。
+//   - projectID: その deploy が属するプロジェクトの ID。
+//
+// 戻り値:
+//   - 許されるなら nil。許されないときは ErrForbidden。
+func (claims *Claims) AuthorizeShell(deployID string, projectID string) error {
+	// shell の scope が無ければ、拒否する。
+	if !slices.Contains(claims.Scope, ScopeShell) {
+		return ErrForbidden
+	}
+	// 対象を絞っていないときは、ここまで。
+	if len(claims.Deploys) == 0 && len(claims.Projects) == 0 {
+		return nil
+	}
+	// 絞っているときは、deploy かプロジェクトが、許した範囲にあることを求める。
+	if deployID != "" && slices.Contains(claims.Deploys, deployID) {
+		return nil
+	}
+	if projectID != "" && slices.Contains(claims.Projects, projectID) {
+		return nil
+	}
+	return ErrForbidden
 }

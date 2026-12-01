@@ -6,7 +6,7 @@
 |---|---|---|
 | 向き | **機械(CI、スクリプト)** | 画面(ブラウザ) |
 | 有効期間 | 発行のとき決める(30 日〜無期限) | 15 分(refresh token で更新する) |
-| 権限 | `read` / `write` / `deploy:image`。対象も絞れる | 本人と同じ全て |
+| 権限 | `read` / `write` / `deploy:image` / `shell`。対象も絞れる | 本人と同じ全て |
 | 取り消し | 一覧から失効(すぐ効く) | ログアウト、BAN |
 | 作る場所 | 画面、`POST /api/v1/api-tokens` | `POST /auth/login` |
 
@@ -25,6 +25,7 @@
 | `read` | GET だけ |
 | `write` | 全て(`read` を含む)。ただし、トークンの管理は不可 |
 | `deploy:image` | `PUT /deploy/:deployId/image` と、`POST /hooks/deploy` だけ |
+| `shell` | `/tunnel/v1/…`(Pod のポートにつなぐ。[tunnel の仕様](../endpoints/tunnel.md))だけ。`/api/v1` は何も呼べない。`write` でも、tunnel には、つなげない |
 
 ### 対象の絞り込み
 

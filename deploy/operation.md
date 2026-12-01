@@ -219,3 +219,18 @@ done
 
 - exporter は、外向きの HTTPS(webhook の宛先と、Google の API)に接続します。`launchs` の namespace から、外へ出られることを確認してください。
 - 確認: `kubectl -n launchs logs deploy/exporter` に「exporter を起動する」と出て、リーダーになったものが 1 つあること。`EXPORT_CREDENTIAL_KEY` が空だと、「エクスポートは無効です」と出て、待機します。
+
+## 手元からの接続(tunnel)を有効にする
+
+利用者が、自分のパソコンから、deploy の Pod のポート(DB など)に、つなげる機能です([dev-docs/cli.md](../dev-docs/cli.md))。`tunnel` の Deployment(`tunnel.yaml`)と、権限(`rbac.yaml` の `launchs-tunnel`)は、`kubectl apply -k .` で入ります。**Secret の追加は、要りません**(`API_TOKEN_SECRET` が、すでにあれば、API トークンでも、つなげます)。
+
+- **権限を広げる変更です**。`tunnel` の ServiceAccount は、**全ての namespace の Pod の一覧と、`pods/portforward`** を使えます(ClusterRole は、namespace を絞れないため)。つなぐ先は、tunnel のコードが、DB で持ち主を確かめた deploy の Pod だけに絞ります。**初めて適用する前に、`rbac.yaml` の中身を確認してください**。`pods/exec` は、付けていません。
+- **経路**: Cloudflare Tunnel → Traefik → `tunnel`(IngressRoute の `/tunnel/`)。WebSocket が通ることが前提です。Cloudflare は、約 100 秒の無通信で切るので、tunnel が、25 秒ごとに ping を送ります(`TUNNEL_PING_INTERVAL`)。
+- **止めたいとき**: ConfigMap(または Argo CD の上書き)に `TUNNEL_ENABLED: "false"` を入れて、`kubectl -n launchs rollout restart deploy/tunnel`。つなぐ要求は、全て 503 になります。続いている接続は、再起動で、閉じます。
+- **上限**: `TUNNEL_MAX_FORWARD`(1 人の同時の数。既定 20。**tunnel の Pod ごと**なので、3 つなら、最大で 3 倍)、`TUNNEL_MAX_DURATION`(1 回の最長。既定 8 時間)。
+- **確認**: `kubectl -n launchs logs deploy/tunnel` に「tunnel を起動する」と出ること。つないだ記録は、DB の `tunnel_sessions`(`started_at`、`ended_at`、`close_reason`)。
+- **つないだ記録を調べる**:
+  ```
+  kubectl -n launchs exec -it postgres-0 -- psql -U postgres app -c "select user_id, deploy_id, kind, detail, started_at, ended_at, bytes_in, bytes_out, close_reason from tunnel_sessions order by started_at desc limit 20"
+  ```
+  `ended_at` が空のままの行は、つないでいる最中か、tunnel の Pod が、突然落ちて、閉じられなかったものです(`instance` が、その Pod の名前)。

@@ -270,6 +270,31 @@ services:
       - .:/app
       - go-module-cache:/go/pkg/mod
 
+  # 手元の CLI やツールから、deploy の Pod のポートにつなぐ中継(/tunnel。dev-docs/cli.md)。既定では k8s につながず、どの Pod にもつなげない。つなぐときは、docker-compose.kubernetes.yaml を重ねる。
+  tunnel:
+    build:
+      context: .
+      dockerfile: tunnel/dockerfile
+      target: Develop
+    tty: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/app?sslmode=disable
+      AUTH_JWKS_URL: ${AUTH_JWKS_URL:-http://auth:8080/auth/.well-known/jwks.json}
+      # API トークン(scope shell)でつなぐための秘密(backend と同じ値)。空なら、API トークンでは、つなげない。
+      API_TOKEN_SECRET: ${API_TOKEN_SECRET:-}
+      KUBERNETES_ACCESS: none
+      # 数と時間の上限(省略すると、既定)。
+      TUNNEL_MAX_FORWARD: ${TUNNEL_MAX_FORWARD:-20}
+      TUNNEL_MAX_DURATION: ${TUNNEL_MAX_DURATION:-8h}
+    volumes:
+      - .:/app
+      - go-module-cache:/go/pkg/mod
+
   # 管理コンテナ。管理者だけが使う API(/admin-api)。access token の role が admin のものだけを通す。
   admin:
     build:
