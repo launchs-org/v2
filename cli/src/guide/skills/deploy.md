@@ -20,7 +20,7 @@ launchs templates apply postgres --set database=app --project $P --json > "$SCRA
 ```
 
 - パスワードは、応答の `values` に入る。**ファイルに保存して使い、会話に出さない**。`templates status` も `values` を出すので、使わない(使うなら、出力を捨てる)。
-- 他のアプリから使う名前は、service の `dnsName`(`launchs deploys get <DB の deploy> --json` で調べる)。
+- 他のアプリから使う名前は、service の `dnsName`(`launchs services get <DB の deploy> --json` で調べる)。
 
 ## 3. アプリ
 
@@ -37,7 +37,7 @@ launchs deploys env set $D --file "$SCRATCH/app.env" --apply --wait --json
 ## 4. 公開
 
 - 1 つだけ: `launchs services create $D --port http=8080` → `launchs publish $D --project $P --port 8080`。
-- **パスで振り分ける**(gateway の代わり): `launchs ingresses rules <ingressId> --rule /auth=<serviceの deploy>:8081 --rule /=<serviceの deploy>:8080 --apply --wait`(**長いパスを先に**)。
+- **パスで振り分ける**(gateway の代わり): `launchs ingresses rules <ingressId> --rule /auth=<serviceId>:8081 --rule /=<serviceId>:8080 --apply --wait`(**長いパスを先に**)。 `<ingressId>` は `launchs ingresses create` で作る。`<serviceId>` は、`services create` の出力(deploy の ID ではない)。
 - 固定のホスト名: `launchs api POST /projects/<projectId>/ingresses/<ingressId>/domains -d '{"subdomain":"名前"}'`(`名前-run.<ドメイン>`)。付けてよいか、利用者に聞いてある場合だけ。
 
 ## 5. 確認

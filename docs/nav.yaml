@@ -1,7 +1,7 @@
 # サイドバーの並び(ページ名は、拡張子なしのファイル名)。ここに無いページは、ビルドが失敗する。
 groups:
   - title: はじめに
-    pages: [index, start, concepts, first-deploy, agent-deploy]
+    pages: [index, start, concepts, first-deploy, start-with-ai, agent-deploy]
   - title: 基礎知識(〜とは)
     pages: [what-is-container, what-is-volume, what-is-service, what-is-ingress, what-is-configmap, what-is-tag, what-is-task, metrics]
   - title: 機能ごとの使い方

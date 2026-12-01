@@ -27,7 +27,7 @@ launchs publish $D --project my-app --port 80                      # Service →
 ```
 
 - **作成の直後は、環境変数が無く、Pod が落ちる(5 分で起動しないと、片づけられる)**。必要な環境変数があるなら、作ってすぐ、`deploys env set … --apply --wait`。
-- **パスで振り分ける**(gateway の代わり): `launchs services create $D --port http=8080` を、deploy ごとにしてから、`launchs ingresses rules <ingressId> --rule /auth=<deployA>:8081 --rule /=<deployB>:8080 --apply --wait`(長いパスを先に)。
+- **パスで振り分ける**(gateway の代わり): `launchs services create $D --port http=8080` を、deploy ごとにしてから、`launchs ingresses rules <ingressId> --rule /auth=<serviceId>:8081 --rule /=<serviceId>:8080 --apply --wait`(長いパスを先に)。
 - `publish` が、途中で失敗したら、出力された `ingressId` と `serviceId` で、続きをやり直す(`launchs ingresses rules …`、`--ingress` を付けて `publish`)。
 - 公開の URL は、`https://形容詞-色-動物.ベースドメイン`(自動)。自分の名前のホスト名は、画面の Ingress の「ホスト名」で足せる(API は `launchs guide api`)。
 

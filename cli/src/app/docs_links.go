@@ -18,6 +18,7 @@ type DocLink struct {
 var rootDocs = []DocLink{
 	{"はじめに(launchs とは)", docsBaseURL + "start.html"},
 	{"はじめてのデプロイ(初心者向け)", docsBaseURL + "first-deploy.html"},
+	{"ゼロから始める(AI に貼るだけの文章つき)", docsBaseURL + "start-with-ai.html"},
 	{"AI に任せて、かんたんにデプロイする(トークン、スキル、Windows の準備)", docsBaseURL + "agent-deploy.html"},
 	{"CLI の使い方と、AI に任せる方法", docsBaseURL + "cli.html"},
 	{"push のたびに自動でデプロイする(CI/CD)", docsBaseURL + "cicd.html"},
