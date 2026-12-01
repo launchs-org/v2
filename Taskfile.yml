@@ -73,6 +73,16 @@ tasks:
     cmds:
       - docker build -f frontend/dockerfile --target Production -t launchs-frontend:local .
 
+  cli:build:
+    desc: CLI(launchs)を、手元の OS 向けに作る(dist/launchs。コンテナの中で。他の OS 向けは、.github/workflows/cli-release.yml)
+    cmds:
+      - docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOCACHE=/tmp/gocache -e CGO_ENABLED=0 -v "$PWD":/w -w /w golang:1.27 go build -trimpath -ldflags "-s -w -X main.version=dev" -o dist/launchs ./cli/src
+
+  cli:test:
+    desc: CLI(cli/)のテストを実行する(コンテナの中で)
+    cmds:
+      - docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOCACHE=/tmp/gocache -v "$PWD":/w -w /w golang:1.27 go test ./cli/...
+
   docs:build:
     desc: 利用者向けのドキュメント(docs/)を、静的なサイト(_site/)にする(リンク切れも検査する。コンテナの中で)
     cmds:

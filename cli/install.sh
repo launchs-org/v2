@@ -1,0 +1,72 @@
+#!/bin/sh
+# launchs CLI のインストールスクリプト。
+# 使い方: curl -fsSL https://raw.githubusercontent.com/launchs-org/v2/main/cli/install.sh | sh
+#   版を決めるとき: ... | LAUNCHS_VERSION=0.1.0 sh
+#   場所を決めるとき: ... | LAUNCHS_INSTALL_DIR=$HOME/bin sh
+# GitHub Releases から、自分の OS 向けのバイナリを取って、チェックサムを確かめてから、置く。
+set -eu
+
+repo="launchs-org/v2"
+install_dir="${LAUNCHS_INSTALL_DIR:-}"
+
+# OS と CPU を調べる。
+case "$(uname -s)" in
+  Linux) os="linux" ;;
+  Darwin) os="darwin" ;;
+  *) echo "このスクリプトは、Linux と macOS 向けです。Windows は、リリースの zip を取ってください: https://github.com/${repo}/releases" >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+  x86_64 | amd64) arch="amd64" ;;
+  arm64 | aarch64) arch="arm64" ;;
+  *) echo "対応していない CPU です: $(uname -m)" >&2; exit 1 ;;
+esac
+
+# 版を決める(指定がなければ、最新の cli-v… のリリース)。
+version="${LAUNCHS_VERSION:-}"
+if [ -z "$version" ]; then
+  version="$(curl -fsSL "https://api.github.com/repos/${repo}/releases?per_page=30" | grep -o '"tag_name": *"cli-v[^"]*"' | head -n 1 | sed 's/.*"cli-v\([^"]*\)"/\1/')"
+  if [ -z "$version" ]; then
+    echo "最新の版を調べられませんでした。LAUNCHS_VERSION=0.1.0 のように、版を指定してください" >&2
+    exit 1
+  fi
+fi
+
+name="launchs-${os}-${arch}.tar.gz"
+base="https://github.com/${repo}/releases/download/cli-v${version}"
+workdir="$(mktemp -d)"
+trap 'rm -rf "$workdir"' EXIT
+
+echo "launchs ${version}(${os}/${arch})を取ります…"
+curl -fsSL "${base}/${name}" -o "${workdir}/${name}"
+curl -fsSL "${base}/SHA256SUMS" -o "${workdir}/SHA256SUMS"
+
+# チェックサムを確かめる(合わなければ、置かない)。
+expected="$(grep " ${name}\$" "${workdir}/SHA256SUMS" | awk '{print $1}')"
+if [ -z "$expected" ]; then
+  echo "チェックサムが見つかりません: ${name}" >&2
+  exit 1
+fi
+if command -v sha256sum >/dev/null 2>&1; then
+  actual="$(sha256sum "${workdir}/${name}" | awk '{print $1}')"
+else
+  actual="$(shasum -a 256 "${workdir}/${name}" | awk '{print $1}')"
+fi
+if [ "$expected" != "$actual" ]; then
+  echo "チェックサムが合いません。置きません(期待: ${expected} / 実際: ${actual})" >&2
+  exit 1
+fi
+
+# 置き場所を決める(書き込めれば /usr/local/bin、だめなら ~/.local/bin)。
+tar -xzf "${workdir}/${name}" -C "$workdir"
+if [ -z "$install_dir" ]; then
+  if [ -w /usr/local/bin ]; then install_dir="/usr/local/bin"; else install_dir="${HOME}/.local/bin"; fi
+fi
+mkdir -p "$install_dir"
+install -m 0755 "${workdir}/launchs" "${install_dir}/launchs"
+
+echo "インストールしました: ${install_dir}/launchs"
+case ":${PATH}:" in
+  *":${install_dir}:"*) ;;
+  *) echo "注意: ${install_dir} が PATH に入っていません。シェルの設定に、export PATH=\"${install_dir}:\$PATH\" を足してください" ;;
+esac
+echo "次は: launchs login --url https://<あなたの launchs> --token-stdin  または  launchs guide"

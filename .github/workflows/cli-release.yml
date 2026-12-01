@@ -1,0 +1,70 @@
+# CLI(launchs。cli/)の、各 OS 向けのバイナリを作って、GitHub Releases に置く。
+# タグ「cli-v<版>」(例: cli-v0.1.0)を push すると動く。手動でも、動かせる(workflow_dispatch。その場合は、版を入力する)。
+# 利用者は、cli/install.sh でインストールする(docs/cli.md)。
+name: cli-release
+
+on:
+  push:
+    tags:
+      - "cli-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版(例: 0.1.0。タグ cli-v<版> で、リリースを作る)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # 「cli-v0.1.0」→「0.1.0」。手動のときは、入力の値。
+      VERSION: ${{ github.event.inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # 試験を通してから、作る(失敗したものは、出さない)。
+      - name: テスト
+        run: |
+          set -o pipefail
+          go test ./cli/...
+
+      - name: 各 OS 向けに、ビルドする
+        run: |
+          set -euo pipefail
+          version="${VERSION#cli-v}"
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            name="launchs-${os}-${arch}"
+            binary="launchs"
+            [ "$os" = "windows" ] && binary="launchs.exe"
+            workdir="$(mktemp -d)"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.version=${version}" -o "${workdir}/${binary}" ./cli/src
+            if [ "$os" = "windows" ]; then
+              (cd "$workdir" && zip -q "${GITHUB_WORKSPACE}/dist/${name}.zip" "$binary")
+            else
+              tar -C "$workdir" -czf "dist/${name}.tar.gz" "$binary"
+            fi
+          done
+          # 取り違えと、改ざんに気づけるよう、チェックサムを付ける。
+          (cd dist && sha256sum launchs-* > SHA256SUMS)
+          ls -l dist
+
+      - name: GitHub Releases に置く
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${VERSION#cli-v}"
+          tag="cli-v${version}"
+          # 同じ版が、すでにあるときは、置き換えずに、失敗する(出したものを、後から変えない)。
+          gh release create "$tag" dist/* --title "launchs CLI ${version}" --notes "launchs CLI ${version}。インストール: https://launchs-org.github.io/v2/cli.html" --target "${GITHUB_SHA}"
