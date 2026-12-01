@@ -2,6 +2,7 @@ package forward
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -121,5 +122,53 @@ func TestListenFailsOnBadInput(testingT *testing.T) {
 	defer func() { _ = taken.Close() }()
 	if _, listenError := Listen(context.Background(), Options{BaseURL: "http://localhost", DeployID: "d", RemotePort: 1, ListenAddress: taken.Addr().String()}); listenError == nil {
 		testingT.Fatal("使用中のポートは、エラーのはず")
+	}
+}
+
+// TestCheckReportsStatus は、Check が、断られた理由(HTTP の状態とメッセージ)を持つエラーを返し、受け入れられれば nil を返すことを確認する。
+func TestCheckReportsStatus(testingT *testing.T) {
+	// 403 と本文を返す、偽の tunnel。
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusForbidden)
+		_, _ = writer.Write([]byte("scope が足りません"))
+	}))
+	testingT.Cleanup(server.Close)
+	checkError := Check(context.Background(), Options{BaseURL: server.URL, Token: "lkt_x", DeployID: "deploy-1", RemotePort: 80})
+	var connectError *ConnectError
+	if !errors.As(checkError, &connectError) || connectError.Status != http.StatusForbidden || connectError.Message != "scope が足りません" {
+		testingT.Fatalf("403 と本文を持つエラーのはず: %#v", checkError)
+	}
+	// つながらない相手は、状態が 0 のエラー。
+	unreachable := Check(context.Background(), Options{BaseURL: "http://127.0.0.1:1", Token: "lkt_x", DeployID: "deploy-1", RemotePort: 80})
+	if !errors.As(unreachable, &connectError) || connectError.Status != 0 {
+		testingT.Fatalf("状態 0 のエラーのはず: %#v", unreachable)
+	}
+}
+
+// TestListenReportsDialFailure は、手元の接続を tunnel につなげなかったとき、OnError で理由が知らされることを確認する。
+func TestListenReportsDialFailure(testingT *testing.T) {
+	// 403 を返す、偽の tunnel。
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusForbidden) }))
+	testingT.Cleanup(server.Close)
+	reported := make(chan error, 1)
+	listener, listenError := Listen(context.Background(), Options{BaseURL: server.URL, Token: "lkt_x", DeployID: "deploy-1", RemotePort: 80, ListenAddress: "127.0.0.1:0", OnError: func(reason error) { reported <- reason }})
+	if listenError != nil {
+		testingT.Fatalf("待ち受けられるはず: %v", listenError)
+	}
+	defer listener.Close()
+	connection, dialError := net.Dial("tcp", listener.Address().String())
+	if dialError != nil {
+		testingT.Fatalf("手元には、つなげるはず: %v", dialError)
+	}
+	defer func() { _ = connection.Close() }()
+	// 理由が、知らされる。
+	select {
+	case reason := <-reported:
+		var connectError *ConnectError
+		if !errors.As(reason, &connectError) || connectError.Status != http.StatusForbidden {
+			testingT.Fatalf("403 のはず: %v", reason)
+		}
+	case <-time.After(3 * time.Second):
+		testingT.Fatal("理由が、知らされるはず")
 	}
 }

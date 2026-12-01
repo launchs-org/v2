@@ -33,7 +33,7 @@ export LAUNCHS_TOKEN=lkt_…                           # 利用者が発行し�
 launchs whoami --json                                # つながること、トークンの種類を確かめる
 ```
 
-- トークンの権限(scope): `read`(読むだけ)、`write`(全ての操作)、`deploy:image`(イメージの更新だけ)、`shell`(`forward` だけ)。**足りないと、終了コード 3**。必要な権限を、利用者に伝えて、トークンを作り直してもらう。
+- トークンの権限(scope): `read`(読むだけ)、`write`(全ての操作。画面の「全ての操作」は、`shell` も含めて発行されるが、以前のトークンは `write` だけ)、`deploy:image`(イメージの更新だけ)、`shell`(`forward` だけ)。**足りないと、終了コード 3**。必要な権限を、利用者に伝えて、トークンを作り直してもらう。
 - プロジェクトは、`--project <名前か ID>`(環境変数 `LAUNCHS_PROJECT`)で指定する。`launchs projects use <名前>` で既定にもできる。
 - deploy、Ingress、ボリュームは、**ID**(`deploy-…`、`ingress-…`、`volume-…`)で指す。`ls` で調べる。
 

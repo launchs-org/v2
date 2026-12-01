@@ -107,7 +107,7 @@ URL は、`/api/v1` の外(`/tunnel/v1/…`)。認証は `Authorization: Bearer 
 ## 認証と権限
 
 - **access token(ログインの JWT)と、API トークン(`lkt_…`)の、どちらでも通す**。検証は、既存の共有コード(`shared/jwtverify`、`shared/apitoken`、失効の確認 `APITokenRepository.IsActive`)を使う。
-- **新しい scope `shell`**: `/tunnel/v1/…` の呼び出しだけを許す。`write` は、`/api/v1` の全ての操作を許すが、**`shell` は含まない**(コンテナの中を丸ごと操作できるため。入れたいなら、`shell` を足して発行する)。`shell` だけのトークンは、`/api/v1` を呼べない。
+- **新しい scope `shell`**: `/tunnel/v1/…` の呼び出しだけを許す。`write` は、`/api/v1` の全ての操作を許すが、**サーバーの規則として、`shell` は含まない**(コンテナの中を丸ごと操作できるため。入れたいなら、`shell` を足して発行する)。**画面の「全ての操作」は、`["write","shell"]` で発行する**(期限は必須で、90 日まで。`frontend/components/api-token-section.tsx` の `SCOPES_OF_CHOICE`)。「Pod への接続だけ」は、`["shell"]`。以前に発行した `write` だけのトークンは、forward できない(`launchs whoami` の `canForward` で分かる)。`shell` だけのトークンは、`/api/v1` を呼べない。
 - **`shell` のトークンは、有効期限を必須にする**(最長 90 日)。画面の発行では、deploy かプロジェクトで対象を絞るように勧める(絞らなくても発行はできるが、警告を出す)。
 - **持ち主だけ**: deploy → プロジェクト → 持ち主を DB で確かめる。他人の deploy は 404(存在を教えない)。
 - 管理用の止め方: 環境変数 `TUNNEL_ENABLED=false` で、全体を止められる(503)。
@@ -191,3 +191,5 @@ launchs exec -i db -- mysql -uroot -p"$PASSWORD" app < dump.sql
 - セッションの最大の同時数を、クォータ(`account_quotas`)に入れるか。
 
 - **ドキュメントへのリンク**: `launchs help`(全体と、コマンドごと)と `launchs commands --json`(`docs`)に、利用者向けのドキュメントの URL が出る(`cli/src/app/docs_links.go`。ページを足したら、ここも直す)。AI は、分からないとき、これを読む(スキルに書いてある)。
+
+- **forward の診断(つなぐ前の確認)**: `forward` は、待ち受けを始める前に、tunnel へ 1 回つないで閉じる(`forward.Check`)。断られたら、HTTP の状態ごとに、理由と終了コード(403/401=3、404=4、409/429=5、502/503=6)で返す(`commands/forward.go` の `forwardFailure`)。あとから、つなげなくなったときは、標準エラーに `forward: …`。**手元のツールには、「接続が閉じた」としか見えない**ので、以前の、無言で閉じる実装では、権限の不足(scope `shell` が無い)に、気づけなかった。`launchs whoami` は、API トークンの中身(署名は確かめない)から、scope、対象、期限、`canForward` を出す。
