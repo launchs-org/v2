@@ -3,6 +3,7 @@
 # 使い方: curl -fsSL https://raw.githubusercontent.com/launchs-org/v2/main/cli/install.sh | sh
 #   版を決めるとき: ... | LAUNCHS_VERSION=0.1.0 sh
 #   場所を決めるとき: ... | LAUNCHS_INSTALL_DIR=$HOME/bin sh
+#   取り先を替えるとき(ミラー、試験): LAUNCHS_RELEASE_BASE=https://example.com/releases/cli-v0.1.0(その下の launchs-<OS>-<CPU>.tar.gz と SHA256SUMS を取る。file:// も可)
 # GitHub Releases から、自分の OS 向けのバイナリを取って、チェックサムを確かめてから、置く。
 set -eu
 
@@ -23,6 +24,9 @@ esac
 
 # 版を決める(指定がなければ、最新の cli-v… のリリース)。
 version="${LAUNCHS_VERSION:-}"
+if [ -z "$version" ] && [ -n "${LAUNCHS_RELEASE_BASE:-}" ]; then
+  version="custom"
+fi
 if [ -z "$version" ]; then
   version="$(curl -fsSL "https://api.github.com/repos/${repo}/releases?per_page=30" | grep -o '"tag_name": *"cli-v[^"]*"' | head -n 1 | sed 's/.*"cli-v\([^"]*\)"/\1/')"
   if [ -z "$version" ]; then
@@ -32,11 +36,15 @@ if [ -z "$version" ]; then
 fi
 
 name="launchs-${os}-${arch}.tar.gz"
-base="https://github.com/${repo}/releases/download/cli-v${version}"
+base="${LAUNCHS_RELEASE_BASE:-https://github.com/${repo}/releases/download/cli-v${version}}"
 workdir="$(mktemp -d)"
 trap 'rm -rf "$workdir"' EXIT
 
-echo "launchs ${version}(${os}/${arch})を取ります…"
+if [ "$version" = "custom" ]; then
+  echo "launchs(${os}/${arch})を、${LAUNCHS_RELEASE_BASE} から取ります…"
+else
+  echo "launchs ${version}(${os}/${arch})を取ります…"
+fi
 curl -fsSL "${base}/${name}" -o "${workdir}/${name}"
 curl -fsSL "${base}/SHA256SUMS" -o "${workdir}/SHA256SUMS"
 
