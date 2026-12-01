@@ -10,7 +10,7 @@ namespace の全ての Pod に、次を適用する。
 
 | 向き | 許可するもの |
 |---|---|
-| 入ってくる通信 | 同じ namespace の Pod。`INGRESS_NAMESPACE` を指定すれば、その namespace(Traefik など)からも |
+| 入ってくる通信 | 同じ namespace の Pod。`INGRESS_NAMESPACE` を指定すれば、その namespace(Traefik など)からも。namespace `launchs` の `backend` と `tunnel` の Pod(ラベル `app.kubernetes.io/name`)からも(tunnel は、手元のツールの接続を中継する。他の本体の Pod は許可しない) |
 | 出ていく通信 | ① 同じ namespace の Pod ② クラスターの DNS(`kube-system` の `k8s-app=kube-dns`。UDP と TCP の 53) ③ インターネット(`0.0.0.0/0` から、内部のネットワークを除く) |
 
 ③で除く内部のネットワークの既定: `10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`(ノード、Pod、Service の CIDR を含む)、`169.254.0.0/16`(リンクローカル。クラウドのメタデータなど)、`100.64.0.0/10`(CGNAT。Tailscale など)。**環境変数 `EGRESS_BLOCKED_NETWORKS` で変えられる**(下の「設定」)。
