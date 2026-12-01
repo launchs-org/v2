@@ -21,6 +21,7 @@ import (
 	"launchs/shared/exportsend"
 	"launchs/shared/googledrive"
 	"launchs/shared/googledrive/fakegoogle"
+	"launchs/shared/jst"
 	"launchs/shared/model"
 	"launchs/shared/repository"
 	"launchs/shared/safehttp"
@@ -124,7 +125,7 @@ func newFixture(testingT *testing.T, flushRows int) *fixture {
 	testingT.Cleanup(fake.HTTP.Close)
 	webhook := exportsend.NewWebhookSender(cipher, safehttp.Options{AllowHTTP: true, AllowPrivateNetworks: true})
 	drive := exportsend.NewDriveWriter(googledrive.NewClient(fake.Config(), nil), exportRepository, cipher, 0)
-	instance := &fixture{database: database, repository: exportRepository, receiver: newReceiver(testingT), fake: fake, cipher: cipher, clock: time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)}
+	instance := &fixture{database: database, repository: exportRepository, receiver: newReceiver(testingT), fake: fake, cipher: cipher, clock: testClockStart()}
 	instance.runner = New(exportRepository, webhook, drive, flushRows, 10*time.Second, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	instance.runner.SetNow(func() time.Time { return instance.clock })
 	return instance
@@ -294,7 +295,7 @@ func TestDriveSlotAndOverflow(testingT *testing.T) {
 		testingT.Fatalf("前倒しで書かれるはず")
 	}
 	projectFolder := instance.fake.ChildrenNamed(roots[0].ID, "my-app")[0]
-	files := instance.fake.ChildrenNamed(projectFolder.ID, "a.launchs.org_2026-11-26.ndjson")
+	files := instance.fake.ChildrenNamed(projectFolder.ID, "a.launchs.org_"+jst.DayString(instance.clock)+".ndjson")
 	if len(files) != 1 || strings.Count(string(files[0].Content), "\n") != 3 {
 		testingT.Fatalf("3 行が、その日のファイルに入るはず: %+v", files)
 	}
@@ -302,7 +303,7 @@ func TestDriveSlotAndOverflow(testingT *testing.T) {
 	instance.addLogs(testingT, 1, instance.clock)
 	instance.clock = instance.reload(testingT, drive).NextAttemptAt.Add(time.Second)
 	instance.runner.RunOnce(ctx)
-	if files = instance.fake.ChildrenNamed(projectFolder.ID, "a.launchs.org_2026-11-26.ndjson"); len(files) != 1 || strings.Count(string(files[0].Content), "\n") != 4 {
+	if files = instance.fake.ChildrenNamed(projectFolder.ID, "a.launchs.org_"+jst.DayString(instance.clock)+".ndjson"); len(files) != 1 || strings.Count(string(files[0].Content), "\n") != 4 {
 		testingT.Errorf("続きに足されるはず: %+v", files)
 	}
 }
@@ -338,4 +339,17 @@ func TestDriveRevoked(testingT *testing.T) {
 	if len(instance.fake.Files) == 0 || instance.reload(testingT, drive).Status != model.ExportStatusActive {
 		testingT.Errorf("つなぎ直すと、書かれるはず: ファイル %d", len(instance.fake.Files))
 	}
+}
+
+// testClockStart は、試験の時計の開始の時刻を返す。
+//
+// 転送の作成(CreateDestination)は、次に送る時刻に、本当の現在の時刻を入れる。
+// 試験の時計が、それより前だと、「まだ送る時刻ではない」ことになり、何も送られない。
+// そのため、時計は、本当の現在より後で、日本時間の日の途中(翌日の 10 時)にする。
+// (固定の日付にすると、日付が進んだときに、試験が落ちる)
+//
+// 戻り値: 本当の現在の、日本時間の翌日の 10 時(UTC で表したもの)。
+func testClockStart() time.Time {
+	// 日本時間の今日の始まりから、翌日の 10 時を作る。
+	return jst.DayStart(time.Now()).Add(34 * time.Hour).UTC()
 }
