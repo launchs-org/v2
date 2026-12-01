@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -13,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 
 	"launchs/cli/src/cli"
 )
@@ -636,8 +639,8 @@ func TestTemplatesApplyAndQuota(testingT *testing.T) {
 
 // TestForwardCommand は、forward のコマンドが、{port} の置き換え、環境変数、終了コードの引き継ぎをすることを確認する。
 func TestForwardCommand(testingT *testing.T) {
-	// つなぎにいかないので、偽の API は、要らない(接続先だけ、ダミー)。
-	environment := map[string]string{"LAUNCHS_URL": "http://127.0.0.1:1", "LAUNCHS_TOKEN": "lkt_x"}
+	// つなげるかの事前の確認があるので、WebSocket を受け入れる、偽の tunnel を立てる。
+	environment := map[string]string{"LAUNCHS_URL": fakeTunnel(testingT, 0), "LAUNCHS_TOKEN": "lkt_x"}
 	// {port} が数に置き換わり、環境変数にも入る。コマンドが成功すれば、0。
 	script := `test "$1" -gt 0 && test "$LAUNCHS_FORWARD_PORT" = "$1" && test "$LAUNCHS_FORWARD_HOST" = 127.0.0.1`
 	if outcome := run(testingT, nil, "", environment, "--json", "forward", "deploy-1", "3306", "--", "sh", "-c", script, "_", "{port}"); outcome.code != 0 {
@@ -775,5 +778,90 @@ func TestSkillsInstallWindowsHome(testingT *testing.T) {
 	}
 	if _, statError := os.Stat(filepath.Join(profile, ".claude", "skills", "launchs-deploy", "SKILL.md")); statError != nil {
 		testingT.Fatalf("置かれるはず: %v", statError)
+	}
+}
+
+// fakeTunnel は、偽の tunnel を立てて、その URL を返す。status が 0 なら、WebSocket を受け入れる。それ以外なら、その状態で断る。
+//
+// 引数:
+//   - testingT: テスト。
+//   - status: 断るときの HTTP の状態(0 なら、受け入れる)。
+//
+// 戻り値:
+//   - 偽の tunnel の URL。
+func fakeTunnel(testingT *testing.T, status int) string {
+	// 受け入れるか、状態で断る。
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if status != 0 {
+			writer.WriteHeader(status)
+			_, _ = writer.Write([]byte("refused"))
+			return
+		}
+		connection, acceptError := websocket.Accept(writer, request, &websocket.AcceptOptions{Subprotocols: []string{"launchs.tunnel.v1"}})
+		if acceptError != nil {
+			return
+		}
+		// 相手が閉じるまで、読み続ける。
+		_, _, _ = connection.Read(request.Context())
+		_ = connection.Close(websocket.StatusNormalClosure, "")
+	}))
+	testingT.Cleanup(server.Close)
+	return server.URL
+}
+
+// TestForwardExplainsFailure は、forward がつなげないとき、待ち受けを始めずに、理由と終了コードで知らせることを確認する。
+func TestForwardExplainsFailure(testingT *testing.T) {
+	// 状態ごとの、終了コードと kind。
+	cases := []struct {
+		status int
+		code   int
+		kind   string
+	}{
+		{http.StatusForbidden, cli.ExitAuth, "forbidden"},
+		{http.StatusUnauthorized, cli.ExitAuth, "unauthorized"},
+		{http.StatusNotFound, cli.ExitNotFound, "not_found"},
+		{http.StatusConflict, cli.ExitConflict, "conflict"},
+		{http.StatusServiceUnavailable, cli.ExitUnavailable, "service_unavailable"},
+	}
+	for _, testCase := range cases {
+		environment := map[string]string{"LAUNCHS_URL": fakeTunnel(testingT, testCase.status), "LAUNCHS_TOKEN": "lkt_x"}
+		outcome := run(testingT, nil, "", environment, "--json", "forward", "deploy-1", "3306", "--", "true")
+		if outcome.code != testCase.code || errorKind(testingT, outcome.stderr) != testCase.kind {
+			testingT.Errorf("%d は、終了コード %d、kind %s のはず: %d %q", testCase.status, testCase.code, testCase.kind, outcome.code, outcome.stderr)
+		}
+		// 待ち受けは、始めていない。
+		if strings.Contains(outcome.stdout, "listening") {
+			testingT.Errorf("%d: 待ち受けを始めないはず: %q", testCase.status, outcome.stdout)
+		}
+	}
+	// 権限が足りないときの説明に、shell と whoami が出る。
+	environment := map[string]string{"LAUNCHS_URL": fakeTunnel(testingT, http.StatusForbidden), "LAUNCHS_TOKEN": "lkt_x"}
+	outcome := run(testingT, nil, "", environment, "forward", "deploy-1", "3306")
+	if !strings.Contains(outcome.stderr, "shell") || !strings.Contains(outcome.stderr, "whoami") {
+		testingT.Errorf("shell と whoami の案内が出るはず: %q", outcome.stderr)
+	}
+}
+
+// TestWhoamiShowsScope は、API トークンの権限(scope)、対象、期限が、whoami に出ることと、forward できるかが分かることを確認する。
+func TestWhoamiShowsScope(testingT *testing.T) {
+	// 偽の API(/projects に答える)と、署名の無い、見せかけの API トークン(中身だけ読む)。
+	fake := newFakeAPI(testingT)
+	fake.on("GET", "/api/v1/projects", 200, `{"items":[]}`)
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"scope":["write"],"deploys":["deploy-1"],"projects":[],"exp":1800000000}`))
+	token := "lkt_aaa." + payload + ".bbb"
+	environment := map[string]string{"LAUNCHS_URL": fake.server.URL, "LAUNCHS_TOKEN": token}
+	outcome := run(testingT, nil, "", environment, "whoami", "--json")
+	if outcome.code != 0 || !strings.Contains(outcome.stdout, `"canForward": false`) || !strings.Contains(outcome.stdout, `"write"`) || !strings.Contains(outcome.stdout, `"expiresAt"`) {
+		testingT.Fatalf("scope と canForward が出るはず: %d %q %q", outcome.code, outcome.stdout, outcome.stderr)
+	}
+	// 人向けの出力には、forward できない理由が出る。shell を持つなら、canForward は true。
+	text := run(testingT, nil, "", environment, "whoami")
+	if !strings.Contains(text.stdout, "権限(scope): write") || !strings.Contains(text.stdout, "forward") {
+		testingT.Errorf("人向けの出力に、権限と forward の案内が出るはず: %q", text.stdout)
+	}
+	shell := base64.RawURLEncoding.EncodeToString([]byte(`{"scope":["shell"]}`))
+	environment["LAUNCHS_TOKEN"] = "lkt_aaa." + shell + ".bbb"
+	if both := run(testingT, nil, "", environment, "whoami", "--json"); !strings.Contains(both.stdout, `"canForward": true`) {
+		testingT.Errorf("shell なら、canForward は true のはず: %q", both.stdout)
 	}
 }

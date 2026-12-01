@@ -184,6 +184,7 @@ launchs skills install --scope project  # いまのフォルダだけ(./.claude/
 ## うまくいかないとき
 
 - **「ログインしていません」と出る** — `launchs login` するか、環境変数 `LAUNCHS_URL` と `LAUNCHS_TOKEN` を設定します。
+- **`forward` が、つながらない** — つなぐ前に、理由が出ます。`launchs whoami` で、トークンの権限(scope)と、「forward できるか」が分かります。「全ての操作」のトークンでは、できません。**scope「Pod への接続」**のトークンを、画面の deploy の[手元からつなぐ]で発行して、ファイルに保存し、`LAUNCHS_TOKEN="$(cat そのファイル)" launchs forward …` のように、forward のときだけ使うと、普段のトークンを、そのままにできます。
 - **終了コード 3** — トークンが失効している、期限切れ、権限が足りない、対象のプロジェクトの外、のどれかです。アカウント設定の [[API トークン]]で確かめます。
 - **終了コード 5** — 反映中などです。`launchs deploys get <ID>` で状態を見て、少し待ってから、やり直します。
 - **終了コード 7** — `launchs projects tasks` と `launchs deploys logs <ID>` で、理由を見ます。
