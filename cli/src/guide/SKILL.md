@@ -17,7 +17,7 @@ launchs の操作は、`launchs` コマンドで行う。利用者は、イン�
 ## 準備
 
 ```bash
-launchs --version                  # 入っていなければ: curl -fsSL https://raw.githubusercontent.com/launchs-org/v2/main/cli/install.sh | sh
+launchs --version                  # 入っていなければ: curl -fsSL https://github.com/launchs-org/v2/releases/latest/download/install.sh | sh
 launchs whoami --json              # 環境変数 LAUNCHS_URL と LAUNCHS_TOKEN が、設定されているか
 ```
 

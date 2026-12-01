@@ -13,7 +13,7 @@ launchs を、ターミナルから操作する CLI です。人にも、Claude 
 | ソースからビルドして使う | 使える(`task cli:build`) |
 | 偽の API に対する試験 | 通っている(`task cli:test`) |
 | **本物の launchs に対する通し** | **まだ確認していない** |
-| `install.sh` と、リリース(タグ `cli-v<版>`) | まだ(リリースが、まだ出ていない) |
+| `install.sh` と、リリース(タグ `cli-v<版>`) | まだ(リリースが、まだ出ていない)。`install.sh` は、**リリースに添えて配る**(入口: `https://github.com/launchs-org/v2/releases/latest/download/install.sh`)。偽のリリースでの通しは、Linux で確認済み(Mac は未確認) |
 | `forward`(Pod のポートにつなぐ) | 本番に `tunnel` を入れてから(RBAC の追加と、コンテナの起動が先) |
 
 ## ビルドして、試す

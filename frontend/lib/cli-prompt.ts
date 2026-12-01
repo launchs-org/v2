@@ -15,7 +15,7 @@ export function buildCliAgentPrompt(origin: string): string {
 
 # 最初にやること
 1. \`launchs --version\` で、CLI が入っているか確かめる。無ければ、次でインストールする:
-   curl -fsSL https://raw.githubusercontent.com/launchs-org/v2/main/cli/install.sh | sh
+   curl -fsSL https://github.com/launchs-org/v2/releases/latest/download/install.sh | sh
 2. 環境変数 LAUNCHS_URL(${origin})と LAUNCHS_TOKEN が、設定されているか確かめる(\`launchs whoami --json\`)。トークンは、私が、環境変数で渡します。**トークンの値を、会話にも、ファイルにも、書かないでください**。
 3. \`launchs guide\` を読んで、その決まりと手順にしたがう。くわしい手順は \`launchs guide workflows\`、全てのコマンドは \`launchs commands --json\`。
 
