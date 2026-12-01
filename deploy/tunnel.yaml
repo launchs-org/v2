@@ -1,0 +1,82 @@
+# 手元の CLI やツールから、deploy の Pod のポートにつなぐ中継(forward)。WebSocket で受けて、k8s の port-forward で Pod につなぐ(dev-docs/cli.md)。
+# 状態を持たないので、複数動かせる(誰が、いつ、つないだかは、DB に残す)。
+# k8s には、port-forward のために、ServiceAccount `tunnel` でつなぐ(権限は rbac.yaml。Pod の一覧と port-forward だけ)。
+apiVersion: v1
+kind: Service
+metadata:
+  name: tunnel
+  namespace: launchs
+spec:
+  selector:
+    app.kubernetes.io/name: tunnel
+  ports:
+    - {name: http, port: 8080, targetPort: 8080}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tunnel
+  namespace: launchs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tunnel
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tunnel
+        admission.datadoghq.com/enabled: "false"
+    spec:
+      serviceAccountName: tunnel
+      # 3 つのノードに、ばらけさせる(同じノードに偏らない。ノードが足りないときは、偏ってもよい)。
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: tunnel
+      # 止めるとき、続いている接続を閉じて、記録を残すための時間(接続は、止める合図で閉じる)。
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: tunnel
+          image: ghcr.io/launchs-org/v2/tunnel:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: launchs-secret, key: POSTGRES_PASSWORD}
+            - name: DATABASE_URL
+              value: postgres://postgres:$(POSTGRES_PASSWORD)@postgres:5432/app?sslmode=disable
+            # 同じクラスターの中の k8s に、ServiceAccount でつなぐ。
+            - name: KUBERNETES_ACCESS
+              value: in-cluster
+            # ログインの access token を検証する公開鍵(auth)。
+            - name: AUTH_JWKS_URL
+              value: http://auth:8080/auth/.well-known/jwks.json
+            # API トークン(scope shell)で、つなぐための秘密(backend と同じ値)。無ければ、API トークンでは、つなげない。
+            - name: API_TOKEN_SECRET
+              valueFrom:
+                secretKeyRef: {name: launchs-secret, key: API_TOKEN_SECRET, optional: true}
+          envFrom:
+            - configMapRef:
+                name: launchs-config
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 20
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}

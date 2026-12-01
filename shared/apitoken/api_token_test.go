@@ -102,6 +102,7 @@ func TestAuthorize(testingT *testing.T) {
 		{"範囲外の deploy は許さない", Claims{Scope: []string{ScopeWrite}, Deploys: []string{"d1"}}, "PUT", "/api/v1/deploy/:deployId/image", "d2", "", false},
 		{"絞ったトークンは対象の無い操作を許さない", Claims{Scope: []string{ScopeWrite}, Deploys: []string{"d1"}}, "POST", "/api/v1/deploy", "", "", false},
 		{"プロジェクトで絞る", Claims{Scope: []string{ScopeRead}, Projects: []string{"p1"}}, "GET", "/api/v1/projects/:projectId/deploys", "", "p1", true},
+		{"shell だけでは、API を何も呼べない", Claims{Scope: []string{ScopeShell}}, "GET", "/api/v1/deploy/:deployId", "d1", "", false},
 	}
 	// 表の全てを確かめる。
 	for _, testCase := range cases {
@@ -122,5 +123,33 @@ func TestIssueIsReproducible(testingT *testing.T) {
 	// 文字列が、一致するはず。
 	if first != second {
 		testingT.Fatal("同じ入力から、同じトークンができない")
+	}
+}
+
+// TestAuthorizeShell は、shell の scope と対象による、tunnel の許可の判定を確認する。
+func TestAuthorizeShell(testingT *testing.T) {
+	// 判定したい組み合わせを表にする。
+	cases := []struct {
+		name      string
+		claims    Claims
+		deployID  string
+		projectID string
+		allowed   bool
+	}{
+		{"shell で、絞っていなければ許す", Claims{Scope: []string{ScopeShell}}, "d1", "p1", true},
+		{"write だけでは、つなげない", Claims{Scope: []string{ScopeWrite}}, "d1", "p1", false},
+		{"read だけでは、つなげない", Claims{Scope: []string{ScopeRead}}, "d1", "p1", false},
+		{"deploy で絞ったとき、その deploy を許す", Claims{Scope: []string{ScopeShell}, Deploys: []string{"d1"}}, "d1", "p1", true},
+		{"deploy で絞ったとき、別の deploy を許さない", Claims{Scope: []string{ScopeShell}, Deploys: []string{"d1"}}, "d2", "p1", false},
+		{"プロジェクトで絞ったとき、その中の deploy を許す", Claims{Scope: []string{ScopeShell}, Projects: []string{"p1"}}, "d9", "p1", true},
+		{"プロジェクトで絞ったとき、別のプロジェクトを許さない", Claims{Scope: []string{ScopeShell}, Projects: []string{"p1"}}, "d9", "p2", false},
+		{"write と shell の両方なら許す", Claims{Scope: []string{ScopeWrite, ScopeShell}}, "d1", "p1", true},
+	}
+	// 表の全てを確かめる。
+	for _, testCase := range cases {
+		authorizeError := testCase.claims.AuthorizeShell(testCase.deployID, testCase.projectID)
+		if (authorizeError == nil) != testCase.allowed {
+			testingT.Errorf("%s: 結果が違う(err=%v)", testCase.name, authorizeError)
+		}
 	}
 }

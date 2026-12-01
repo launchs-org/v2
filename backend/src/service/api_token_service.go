@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -66,12 +67,21 @@ func (service *APITokenService) Create(requestContext context.Context, userID st
 	}
 	for _, item := range scope {
 		if !apitoken.ValidScope(item) {
-			return model.APIToken{}, "", apperror.New(apperror.KindInvalidRequest, "scope は read、write、deploy:image のどれかです")
+			return model.APIToken{}, "", apperror.New(apperror.KindInvalidRequest, "scope は read、write、deploy:image、shell のどれかです")
 		}
 	}
 	// deploy:image だけのトークン(deploy 用)は、対象の deploy を 1 つに決める(webhook が、どの deploy かを分かるように)。
 	if len(scope) == 1 && scope[0] == apitoken.ScopeDeployImage && (len(deploys) != 1 || len(projects) != 0) {
 		return model.APIToken{}, "", apperror.New(apperror.KindInvalidRequest, "deploy:image のトークンは、deploy を 1 つだけ指定してください")
+	}
+	// shell を含むトークンは、コンテナの中を操作できるので、期限を必須にして、最長を決める。
+	if slices.Contains(scope, apitoken.ScopeShell) {
+		if expiresAt == nil {
+			return model.APIToken{}, "", apperror.New(apperror.KindInvalidRequest, "shell のトークンは、有効な日数(expiresInDays)を指定してください")
+		}
+		if expiresAt.After(time.Now().Add(apitoken.MaximumShellLifetime + time.Minute)) {
+			return model.APIToken{}, "", apperror.New(apperror.KindInvalidRequest, "shell のトークンの有効期限は、90 日までです")
+		}
 	}
 	// 期限が過去なら、拒否する。
 	if expiresAt != nil && !expiresAt.After(time.Now()) {

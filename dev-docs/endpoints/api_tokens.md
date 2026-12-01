@@ -16,7 +16,7 @@
 {"tokenId": "apitoken-…", "name": "CI", "scope": ["read"], "deploys": [], "projects": [], "expiresAt": "2026-…+09:00", "revokedAt": null, "lastUsedAt": null, "createdAt": "2026-…+09:00", "token": "lkt_eyJ…"}
 ```
 - Note: `token` は、**この応答でだけ**返す(保存しない)。
-- Note: `scope` は 1〜3 個。`read`(GET だけ)、`write`(全て)、`deploy:image`(`PUT /deploy/:id/image` と webhook だけ)。`name` は必須で 100 文字まで。`deploys`、`projects` は 50 個まで(省略は、絞らない)。`expiresInDays` は 1〜3650(省略は無期限)。
+- Note: `scope` は 1〜4 個。`read`(GET だけ)、`write`(全て)、`deploy:image`(`PUT /deploy/:id/image` と webhook だけ)、`shell`(`/tunnel/v1/…` だけ。[tunnel](tunnel.md))。**`shell` を含むトークンは、`expiresInDays` が必須で、90 日まで**(400)。`name` は必須で 100 文字まで。`deploys`、`projects` は 50 個まで(省略は、絞らない)。`expiresInDays` は 1〜3650(省略は無期限)。
 - Note: `deploy:image` だけのトークンは、`deploys` をちょうど 1 つ指定し、`projects` は空にする(400)。
 - Note: 環境変数 `API_TOKEN_SECRET` が未設定のときは 503(機能が無効)。
 

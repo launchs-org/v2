@@ -15,6 +15,10 @@ apiVersion: v1
 kind: ServiceAccount
 metadata: {name: accessstats, namespace: launchs}
 ---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: tunnel, namespace: launchs}
+---
 # worker: プロジェクトの namespace と、その中の deploy、service、ConfigMap、PVC、NetworkPolicy、IngressRoute、Middleware を作る・消す。
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -110,3 +114,26 @@ metadata:
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: launchs-accessstats}
 subjects:
   - {kind: ServiceAccount, name: accessstats, namespace: launchs}
+---
+# tunnel: 手元の CLI やツールから、deploy の Pod のポートにつなぐ(port-forward。dev-docs/cli.md)。
+# Pod の一覧と、port-forward だけ。**Pod の中でコマンドを実行する権限(pods/exec)は、まだ付けない**(exec を作るときに、足す。足すときは、事前に許可を取る)。
+# ClusterRole は、namespace を絞れない(プロジェクトの namespace は、動的に作られるため)。絞りは tunnel のコードが行う(DB で持ち主を確かめた deploy の Pod だけ)。
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: launchs-tunnel
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods/portforward]
+    verbs: [create, get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: launchs-tunnel
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: launchs-tunnel}
+subjects:
+  - {kind: ServiceAccount, name: tunnel, namespace: launchs}

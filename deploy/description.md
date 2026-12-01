@@ -23,6 +23,7 @@ launchs の本番向けのマニフェスト(`deploy/`)の、中身と決まり�
 | watcher | Pod と Deployment を観測して、DB に書く(リーダーは 1 つ) | Pod、Deployment、イベントの読み取り |
 | logcollector | deploy のログを DB に保存(リーダーは 1 つ) | Pod の読み取りと、ログの取得 |
 | accessstats | Traefik のログから、アクセスログを DB に保存(リーダーは 1 つ) | **Traefik の namespace だけ**の Pod の読み取りと、ログの取得(Role) |
+| tunnel | 手元の CLI やツールから、deploy の Pod のポートにつなぐ中継(WebSocket。k8s の port-forward。状態を持たない。DB と k8s の API につなぐ。[dev-docs/cli.md](../dev-docs/cli.md)) |
 | exporter | アクセスログを、利用者の送り先(webhook、Google Drive)に書き出す(リーダーは 1 つ。DB と外向きの HTTPS だけ。[dev-docs/log-export.md](../dev-docs/log-export.md)) | **なし**(k8s の API は使わない。ServiceAccount のトークンも、入れない) |
 | frontend | Next.js(standalone) | なし |
 

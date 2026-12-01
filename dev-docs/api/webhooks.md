@@ -18,7 +18,7 @@ curl -sS -X POST $LAUNCHS/api/v1/api-tokens -H "Authorization: Bearer $ACCESS_TO
 | 項目 | 規則 |
 |---|---|
 | `name` | 必須、100 文字まで |
-| `scope` | 1〜3 個。`read` / `write` / `deploy:image` |
+| `scope` | 1〜4 個。`read` / `write` / `deploy:image` / `shell` |
 | `deploys`、`projects` | 省略で、絞らない。50 個まで |
 | `expiresInDays` | 1〜3650。省略で、無期限 |
 
