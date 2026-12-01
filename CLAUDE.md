@@ -24,6 +24,7 @@ traefik-plugins/ Traefik のプラグイン(launchs-edge、launchs-stats)と、Y
 accessstats/    Traefik のログから、ingress のアクセスの集計を読み取って DB に保存するコンテナ(dev-docs/ingress-plugins.md)
 traefik-plugins/ Traefik のプラグイン(launchs-edge、launchs-stats)と、Yaegi での試験(harness)
 exporter/       アクセスログを、利用者が設定した送り先(webhook と Google Drive)に書き出すコンテナ(dev-docs/log-export.md)
+tunnel/, cli/   (設計中。未実装)手元の CLI から、deploy の Pod に入る(exec)・ポートにつなぐ(forward)ための、中継のコンテナと、CLI(dev-docs/cli.md)
 docs/           利用者向けのドキュメント(Markdown の原稿。`tools/docsbuild` が、静的なサイトにして、GitHub Pages に公開する。画面の言葉に合わせて書く。画面や仕様を変えたら、ここも直す。`api.md` は API と自動デプロイの案内で、**エンドポイントを足したら、一覧も直す**。書き方は [dev-docs/user-docs.md](dev-docs/user-docs.md))
 tools/docsbuild/ 利用者向けのドキュメントを、HTML にする生成ツール(Go。`task docs:build`、`task docs:test`)
 deploy/         本番向けの Kubernetes のマニフェスト(kustomize + Argo CD。Argo CD の Application で全部入る。設定は deploy/argocd.md。deploy/README.md)
