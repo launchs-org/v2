@@ -1,9 +1,12 @@
 package commands
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"launchs/cli/src/cli"
 	"launchs/cli/src/config"
@@ -103,11 +106,107 @@ func authCommands() []*cli.Command {
 				if strings.HasPrefix(token, "lkt_") {
 					kind = "API トークン"
 				}
-				return ctx.Result(object{"url": baseURL, "tokenKind": kind, "tokenSource": source, "ok": true}, func() error {
+				result := object{"url": baseURL, "tokenKind": kind, "tokenSource": source, "ok": true}
+				// API トークンなら、権限(scope)、対象、期限を、トークンの中身から読む(署名の確かめは、サーバーがする)。
+				info, hasInfo := apiTokenInfo(token)
+				if hasInfo {
+					result["scope"], result["deploys"], result["projects"] = info.Scope, info.Deploys, info.Projects
+					if info.ExpiresAt != "" {
+						result["expiresAt"] = info.ExpiresAt
+					}
+					result["canForward"] = containsString(info.Scope, "shell")
+				}
+				return ctx.Result(result, func() error {
 					_, _ = fmt.Fprintf(ctx.Env.Stdout, "接続先: %s\nトークン: %s(出どころ: %s)\n状態: 使えます\n", baseURL, kind, source)
+					if hasInfo {
+						_, _ = fmt.Fprintf(ctx.Env.Stdout, "権限(scope): %s\n", strings.Join(info.Scope, "、"))
+						_, _ = fmt.Fprintf(ctx.Env.Stdout, "対象: deploy=%s / プロジェクト=%s\n", describeLimit(info.Deploys), describeLimit(info.Projects))
+						if info.ExpiresAt != "" {
+							_, _ = fmt.Fprintf(ctx.Env.Stdout, "期限: %s\n", info.ExpiresAt)
+						}
+						if !containsString(info.Scope, "shell") {
+							_, _ = fmt.Fprintln(ctx.Env.Stdout, "forward(DB への接続): できません(scope「shell」= 画面の「Pod への接続」のトークンが要ります)")
+						}
+					}
 					return nil
 				})
 			},
 		},
 	}
+}
+
+// tokenInfo は、API トークンの中に入っている、権限などの情報。
+type tokenInfo struct {
+	// Scope は、許される操作(read、write、deploy:image、shell)。
+	Scope []string `json:"scope"`
+
+	// Deploys は、対象の deploy の絞り込み(空なら、絞っていない)。
+	Deploys []string `json:"deploys"`
+
+	// Projects は、対象のプロジェクトの絞り込み(空なら、絞っていない)。
+	Projects []string `json:"projects"`
+
+	// ExpiresAt は、期限(JST の ISO 8601。無期限なら空)。
+	ExpiresAt string `json:"-"`
+}
+
+// apiTokenInfo は、API トークン(lkt_ の JWT)の中身を、署名を確かめずに、読む。
+// 表示のためだけに使う。権限の判定は、サーバーが行う(トークンの偽造は、ここでは見破らない)。
+//
+// 引数:
+//   - token: トークンの文字列。
+//
+// 戻り値:
+//   - 読めた中身。
+//   - API トークンでない、または、読めなければ false。
+func apiTokenInfo(token string) (tokenInfo, bool) {
+	// 接頭辞を外して、JWT の 3 つの部分の、真ん中(claims)を読む。
+	raw, hasPrefix := strings.CutPrefix(token, "lkt_")
+	if !hasPrefix {
+		return tokenInfo{}, false
+	}
+	parts := strings.Split(raw, ".")
+	if len(parts) != 3 {
+		return tokenInfo{}, false
+	}
+	payload, decodeError := base64.RawURLEncoding.DecodeString(parts[1])
+	if decodeError != nil {
+		return tokenInfo{}, false
+	}
+	var claims struct {
+		tokenInfo
+		Expires int64 `json:"exp"`
+	}
+	if json.Unmarshal(payload, &claims) != nil {
+		return tokenInfo{}, false
+	}
+	info := claims.tokenInfo
+	if info.Scope == nil {
+		info.Scope = []string{}
+	}
+	// 期限は、日本時間で見せる。
+	if claims.Expires > 0 {
+		info.ExpiresAt = time.Unix(claims.Expires, 0).In(time.FixedZone("JST", 9*60*60)).Format(time.RFC3339)
+	}
+	return info, true
+}
+
+// containsString は、一覧に、その文字列があるかを返す。
+func containsString(values []string, wanted string) bool {
+	// 1 つずつ比べる。
+	for _, value := range values {
+		if value == wanted {
+			return true
+		}
+	}
+	return false
+}
+
+// describeLimit は、対象の絞り込みを、人が読む文にする(空なら「すべて」)。
+func describeLimit(values []string) string {
+	// 空は、絞っていない。
+	if len(values) == 0 {
+		return "すべて"
+	}
+	return strings.Join(values, "、")
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"strconv"
@@ -98,12 +99,23 @@ func runForward(ctx *cli.Context) error {
 	if clientError != nil {
 		return clientError
 	}
+	// 待ち受けの前に、1 回つないでみる。権限や、Pod の状態の間違いを、ここで、理由つきで知らせる
+	// (手元のツールには、「接続が閉じた」としか見えないため)。
+	options := forward.Options{
+		BaseURL: apiClient.BaseURL, Token: apiClient.Token, DeployID: deployID, RemotePort: remote, PodName: ctx.Flags.String("pod"),
+		UserAgent: apiClient.UserAgent, HTTPClient: apiClient.HTTPClient,
+	}
+	if checkError := forward.Check(ctx.Context, options); checkError != nil {
+		return forwardFailure(checkError, deployID)
+	}
 	// 手元で待ち受けを始める。
 	address := net.JoinHostPort(ctx.Flags.String("address"), strconv.Itoa(local))
-	listener, listenError := forward.Listen(ctx.Context, forward.Options{
-		BaseURL: apiClient.BaseURL, Token: apiClient.Token, DeployID: deployID, RemotePort: remote, PodName: ctx.Flags.String("pod"),
-		ListenAddress: address, UserAgent: apiClient.UserAgent, HTTPClient: apiClient.HTTPClient,
-	})
+	options.ListenAddress = address
+	// あとから、つなげなくなったときは、理由を、標準エラーに出す。
+	options.OnError = func(connectError error) {
+		_, _ = fmt.Fprintf(ctx.Env.Stderr, "forward: %s\n", forwardFailure(connectError, deployID).Message)
+	}
+	listener, listenError := forward.Listen(ctx.Context, options)
 	if listenError != nil {
 		return cli.Failf(cli.ExitFailure, "listen", "%v", listenError)
 	}
@@ -138,4 +150,35 @@ func runForward(ctx *cli.Context) error {
 		return cli.Failf(cli.ExitUsage, "command_not_run", "コマンドを実行できませんでした: %v", runError)
 	}
 	return nil
+}
+
+// forwardFailure は、tunnel につなげなかったときのエラーを、理由と、次の一手つきの、CLI のエラーにする。
+//
+// 引数:
+//   - connectError: forward.Check か、接続のときのエラー。
+//   - deployID: つなごうとした deploy の ID。
+//
+// 戻り値:
+//   - CLI のエラー(終了コードは、権限なら 3、対象が無いなら 4、状態に合わないなら 5、つながらないなら 6)。
+func forwardFailure(connectError error, deployID string) *cli.ExitError {
+	// 応答の状態ごとに、分かりやすい説明にする。
+	var failure *forward.ConnectError
+	if !errors.As(connectError, &failure) {
+		return cli.Failf(cli.ExitUnavailable, "network", "tunnel につなげませんでした: %v", connectError)
+	}
+	switch failure.Status {
+	case http.StatusUnauthorized:
+		return cli.Failf(cli.ExitAuth, "unauthorized", "トークンが、受け付けられませんでした(失効か、期限切れの可能性)。`launchs whoami` で、トークンを確かめてください")
+	case http.StatusForbidden:
+		return cli.Failf(cli.ExitAuth, "forbidden", "このトークンでは、forward できません。scope「shell」(画面の「Pod への接続」)のトークンが要ります(「全ての操作」では、つなげません)。対象の deploy(%s)が、トークンの範囲に入っているかも、確かめてください。`launchs whoami` で、トークンの scope を見られます", deployID)
+	case http.StatusNotFound:
+		return cli.Failf(cli.ExitNotFound, "not_found", "deploy(%s)が見つかりません。ID を確かめてください。サーバーで、tunnel が有効になっていない可能性もあります(管理者に確認)", deployID)
+	case http.StatusConflict:
+		return cli.Failf(cli.ExitConflict, "conflict", "いま、つなげません(Pod が起動していない、または、そのポートで待ち受けていない)。`launchs deploys get %s` で状態を見てください: %s", deployID, failure.Message)
+	case http.StatusTooManyRequests:
+		return cli.Failf(cli.ExitConflict, "too_many_connections", "同時につなげる数の上限です。使っていない forward を止めてください")
+	case http.StatusServiceUnavailable, http.StatusBadGateway:
+		return cli.Failf(cli.ExitUnavailable, "service_unavailable", "tunnel が使えません(サーバーで、無効になっているか、止まっています)。管理者に伝えてください")
+	}
+	return cli.Failf(cli.ExitUnavailable, "network", "%v", failure)
 }

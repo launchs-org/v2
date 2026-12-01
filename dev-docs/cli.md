@@ -191,3 +191,5 @@ launchs exec -i db -- mysql -uroot -p"$PASSWORD" app < dump.sql
 - セッションの最大の同時数を、クォータ(`account_quotas`)に入れるか。
 
 - **ドキュメントへのリンク**: `launchs help`(全体と、コマンドごと)と `launchs commands --json`(`docs`)に、利用者向けのドキュメントの URL が出る(`cli/src/app/docs_links.go`。ページを足したら、ここも直す)。AI は、分からないとき、これを読む(スキルに書いてある)。
+
+- **forward の診断(つなぐ前の確認)**: `forward` は、待ち受けを始める前に、tunnel へ 1 回つないで閉じる(`forward.Check`)。断られたら、HTTP の状態ごとに、理由と終了コード(403/401=3、404=4、409/429=5、502/503=6)で返す(`commands/forward.go` の `forwardFailure`)。あとから、つなげなくなったときは、標準エラーに `forward: …`。**手元のツールには、「接続が閉じた」としか見えない**ので、以前の、無言で閉じる実装では、権限の不足(scope `shell` が無い)に、気づけなかった。`launchs whoami` は、API トークンの中身(署名は確かめない)から、scope、対象、期限、`canForward` を出す。
