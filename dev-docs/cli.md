@@ -1,10 +1,20 @@
 # CLI と、Pod への接続(設計メモ)
 
-状態: **設計(未実装)**。手元の CLI(`launchs`)から、deploy の Pod の中に入ったり、Pod のポートにつないだりできるようにする。いまは、中に入るには、code-server をデプロイするしかない。
+状態: **段階 1(forward と、websocat での利用)は、実装済み**。自作の CLI(`cli/`)と、`exec` は、未実装(設計のまま)。手元の CLI(`launchs`)から、deploy の Pod の中に入ったり、Pod のポートにつないだりできるようにする。いまは、中に入るには、code-server をデプロイするしかない。
+
+## 段階 1 の実装メモ(実装済みの部分と、設計との違い)
+
+- **作ったもの**: コンテナ `tunnel/`(`forward` だけ。仕様は [endpoints/tunnel.md](endpoints/tunnel.md))、scope `shell`(`shared/apitoken`。`AuthorizeShell`)、表 `tunnel_sessions`(マイグレーション 000034)、deploy の画面の「手元からつなぐ」(`components/deploy-tunnel-card.tsx`)、利用者向けの `docs/connect.md`、`deploy/tunnel.yaml`、IngressRoute の `/tunnel/`。
+- **自作の CLI の代わりに、既存のツール websocat**(WebSocket を手元の TCP ポートにつなぐ)を使う。画面が、トークンを発行して、コマンドを作る(`lib/tunnel-command.ts`)。**websocat の実機での確認は、まだ**(オプションの書き方は、公式の README に基づく)。
+- **Pod へのつなぎ方**: client-go の `portforward`(SPDY)で、tunnel のコンテナの中の `127.0.0.1` の空きポートに転送し、そこにつなぐ(`connector/kube_connector.go`)。1 本の WebSocket につき、1 本の SPDY の接続。
+- **上限は、tunnel の Pod ごと**(`TUNNEL_MAX_FORWARD`。Pod が 3 つなら、実際は最大で 3 倍になりうる)。DB で数えるほどの正確さは、いまは、不要と判断した。
+- **RBAC は、`pods` の get/list と、`pods/portforward` の create/get だけ**。`pods/exec` は、exec を作るときに足す(事前に許可を取る)。
+- **本番の Traefik の経路**: Cloudflare Tunnel → Traefik → `tunnel` の Service。WebSocket が通ること、無通信で切られないこと(ping 25 秒)は、**本番では、まだ確認していない**。
+- 本物の k8s での `forward` の確認(Talos の実機)は、まだ。単体と、偽の Pod の接続での通しの試験(`tunnel/src/controller`)は、ある。
 
 ## 決まったこと
 
-- **機能は 2 つ。土台は 1 つ(WebSocket)**。
+- **機能は 2 つ。土台は 1 つ(WebSocket)**(いま作ったのは、`forward` だけ)。
   - **`launchs exec`**: Pod の中でコマンドを実行する。シェルに入る(TTY)ことも、1 回だけ実行して結果を受け取る(パイプ)ことも、できる。標準入力も流せる。
   - **`launchs forward`**: 手元のポートを待ち受け、つながったら、Pod のポートにつなぐ(`kubectl port-forward` と同じ)。MySQL、PostgreSQL、Redis など、どんな TCP でも通る。
 - **新しい専用のコンテナ `tunnel/`** が、WebSocket を受けて、k8s の `exec` と `portforward` につなぐ。**backend には、k8s の権限を持たせない**(いまの方針と同じ。k8s を触れるのは、worker、watcher、logcollector、accessstats だけ。それぞれ最小の ServiceAccount)。
