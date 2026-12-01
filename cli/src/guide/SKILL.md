@@ -14,6 +14,8 @@ launchs の操作は、`launchs` コマンドで行う。利用者は、イン�
 3. **秘密を、会話にも、ファイルにも、コミットにも、書かない**。API トークン(`lkt_…`)、環境変数の値、テンプレートが自動生成したパスワード。利用者には「画面で確認してください」と伝える。
 4. 分からないこと(どのプロジェクトか、どのイメージか)は、推測せず、利用者に聞く。実行の前に、何をするか、短く説明する。
 
+**launchs が動かせるのは、公開されたイメージだけ**(HTTP のアプリだけ公開できる)。デプロイを頼まれたら、作る前に、`launchs-assess` のスキルで、動かせるかを判断する。利用者が、初心者でも進められるよう、用語を一言で説明し、次に起きることを先に伝える。`launchs help` に、ドキュメントのリンクが出る。
+
 ## 準備
 
 ```bash
@@ -48,4 +50,4 @@ launchs api GET /projects/<id>/tags                                    # 専用�
 - `launchs commands --json`(全てのコマンドを、機械が読める形で)
 - このスキルと同じ内容の資料: `references/agent.md`、`references/workflows.md`、`references/api.md`、`references/troubleshooting.md`
 
-迷ったら、まず `launchs guide` を読む。CLI の版が上がると、ガイドも更新される(このスキルは、`launchs skills install --force` で、更新できる)。
+迷ったら、まず `launchs guide` を読む。それでも分からなければ、推測せず、ドキュメント(`https://launchs-org.github.io/v2/`。`launchs help <コマンド>` に、関係するページが出る)を取得して読む。CLI の版が上がると、ガイドも更新される(このスキルは、`launchs skills install --force` で、更新できる)。

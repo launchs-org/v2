@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-//go:embed *.md
+//go:embed *.md skills/*.md
 var files embed.FS
 
 // Topic は、ガイドの 1 つの話題。
@@ -78,27 +78,57 @@ type SkillFile struct {
 	Content string `json:"-"`
 }
 
-// SkillFiles は、スキルとして置くファイルの一覧を返す。
-//
-// SKILL.md(スキルの入口。名前と説明の frontmatter つき)と、references/ の下の、4 つのガイド(agent、workflows、api、troubleshooting)。
+// skillTopics は、手順ごとのスキル(フォルダの名前と、本文のファイル)。
+// 判断(assess)→ デプロイ(deploy)→ 運用(ops)の順。
+var skillTopics = []struct{ Folder, File string }{
+	{"launchs-assess", "skills/assess.md"},
+	{"launchs-deploy", "skills/deploy.md"},
+	{"launchs-ops", "skills/ops.md"},
+}
+
+// SkillNames は、置くスキルのフォルダの名前を、並びの順に返す(launchs、launchs-assess、launchs-deploy、launchs-ops)。
 //
 // 戻り値:
-//   - ファイルの一覧。
+//   - スキルの名前の一覧。
+func SkillNames() []string {
+	// 基本のスキルが先頭。
+	names := []string{"launchs"}
+	for _, topic := range skillTopics {
+		names = append(names, topic.Folder)
+	}
+	return names
+}
+
+// SkillFiles は、スキルとして置くファイルの一覧を返す。パスは、スキルの置き場(skills/)からの相対パス。
+//
+// launchs/SKILL.md(基本。名前と説明の frontmatter つき)と、launchs/references/ の下の 4 つのガイド、
+// 手順ごとのスキル(launchs-assess、launchs-deploy、launchs-ops の SKILL.md)。
+//
+// 戻り値:
+//   - ファイルの一覧。先頭は、launchs/SKILL.md。
 //   - 読めなかったときのエラー。
 func SkillFiles() ([]SkillFile, error) {
-	// 入口を読む。
+	// 基本のスキルの入口を読む。
 	entry, readError := files.ReadFile("SKILL.md")
 	if readError != nil {
 		return nil, fmt.Errorf("SKILL.md を読めませんでした: %w", readError)
 	}
-	result := []SkillFile{{Path: "SKILL.md", Content: string(entry)}}
+	result := []SkillFile{{Path: "launchs/SKILL.md", Content: string(entry)}}
 	// 資料を、references の下に足す。
 	for _, topic := range topicTitles {
 		data, topicError := files.ReadFile(topic.Name + ".md")
 		if topicError != nil {
 			return nil, fmt.Errorf("ガイドを読めませんでした: %w", topicError)
 		}
-		result = append(result, SkillFile{Path: "references/" + topic.Name + ".md", Content: string(data)})
+		result = append(result, SkillFile{Path: "launchs/references/" + topic.Name + ".md", Content: string(data)})
+	}
+	// 手順ごとのスキルを足す。
+	for _, topic := range skillTopics {
+		data, topicError := files.ReadFile(topic.File)
+		if topicError != nil {
+			return nil, fmt.Errorf("スキルを読めませんでした: %w", topicError)
+		}
+		result = append(result, SkillFile{Path: topic.Folder + "/SKILL.md", Content: string(data)})
 	}
 	return result, nil
 }

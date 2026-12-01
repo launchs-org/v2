@@ -681,6 +681,13 @@ func TestSkillsInstall(testingT *testing.T) {
 			testingT.Errorf("references/%s.md が置かれるはず: %v", name, statError)
 		}
 	}
+	// 手順ごとの 3 つのスキルも、置かれる(名前と説明の frontmatter つき)。
+	for _, name := range []string{"launchs-assess", "launchs-deploy", "launchs-ops"} {
+		content, stepError := os.ReadFile(filepath.Join(base, name, "SKILL.md"))
+		if stepError != nil || !strings.HasPrefix(string(content), "---\nname: "+name+"\ndescription: ") {
+			testingT.Errorf("%s/SKILL.md が置かれるはず: %v", name, stepError)
+		}
+	}
 	// 2 回目は、最新(何も書き換えない)。
 	again := run(testingT, nil, "", nil, "skills", "install", "--dir", base, "--json")
 	if again.code != 0 || !strings.Contains(again.stdout, `"upToDate": true`) {
@@ -708,7 +715,7 @@ func TestSkillsInstall(testingT *testing.T) {
 	if installed := run(testingT, nil, "", map[string]string{"HOME": home}, "skills", "install"); installed.code != 0 {
 		testingT.Fatalf("user に置けるはず: %d %q", installed.code, installed.stderr)
 	}
-	if _, statError := os.Stat(filepath.Join(home, ".claude", "skills", "launchs", "SKILL.md")); statError != nil {
+	if _, statError := os.Stat(filepath.Join(home, ".claude", "skills", "launchs-assess", "SKILL.md")); statError != nil {
 		testingT.Fatalf("~/.claude/skills/launchs に置かれるはず: %v", statError)
 	}
 	// 削除は、置いたファイルだけ。他のファイルがあれば、フォルダは残る。
@@ -729,5 +736,44 @@ func TestSkillsInstall(testingT *testing.T) {
 	}
 	if shown := run(testingT, nil, "", nil, "skills", "show"); shown.code != 0 || !strings.HasPrefix(shown.stdout, "---\nname: launchs") {
 		testingT.Fatalf("本文が出るはず: %d", shown.code)
+	}
+	// 名前を指定して、手順ごとのスキルも出せる。無い名前は、使い方の間違い。
+	if shown := run(testingT, nil, "", nil, "skills", "show", "launchs-assess"); shown.code != 0 || !strings.HasPrefix(shown.stdout, "---\nname: launchs-assess") {
+		testingT.Fatalf("assess が出るはず: %d", shown.code)
+	}
+	if missing := run(testingT, nil, "", nil, "skills", "show", "nothing"); missing.code != cli.ExitUsage {
+		testingT.Fatalf("2 のはず: %d", missing.code)
+	}
+}
+
+// TestHelpShowsDocsLinks は、help にドキュメントのリンクが出ることと、コマンドの一覧(JSON)に docs が入ることを確認する。
+func TestHelpShowsDocsLinks(testingT *testing.T) {
+	// 全体の help に、はじめてのデプロイのリンクが出る。
+	root := run(testingT, nil, "", nil, "help")
+	if root.code != 0 || !strings.Contains(root.stdout, "https://launchs-org.github.io/v2/first-deploy.html") {
+		testingT.Fatalf("全体の help に、リンクが出るはず: %q", root.stdout)
+	}
+	// コマンドの help に、関係するページが出る。
+	forward := run(testingT, nil, "", nil, "help", "forward")
+	if !strings.Contains(forward.stdout, "connect.html") {
+		testingT.Fatalf("forward の help に connect が出るはず: %q", forward.stdout)
+	}
+	// 一覧の JSON に、docs が入る。
+	catalog := run(testingT, nil, "", nil, "commands", "--json")
+	if catalog.code != 0 || !strings.Contains(catalog.stdout, `"docs"`) {
+		testingT.Fatalf("docs が入るはず: %q", catalog.stdout)
+	}
+}
+
+// TestSkillsInstallWindowsHome は、HOME が無くても(Windows)、USERPROFILE の下に、スキルが置かれることを確認する。
+func TestSkillsInstallWindowsHome(testingT *testing.T) {
+	// HOME を空にして、USERPROFILE だけを渡す。
+	profile := testingT.TempDir()
+	outcome := run(testingT, nil, "", map[string]string{"HOME": "", "USERPROFILE": profile}, "skills", "install")
+	if outcome.code != 0 {
+		testingT.Fatalf("USERPROFILE の下に置けるはず: %d %q", outcome.code, outcome.stderr)
+	}
+	if _, statError := os.Stat(filepath.Join(profile, ".claude", "skills", "launchs-deploy", "SKILL.md")); statError != nil {
+		testingT.Fatalf("置かれるはず: %v", statError)
 	}
 }
