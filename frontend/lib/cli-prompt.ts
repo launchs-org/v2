@@ -17,13 +17,14 @@ export function buildCliAgentPrompt(origin: string): string {
 1. \`launchs --version\` で、CLI が入っているか確かめる。無ければ、次でインストールする:
    curl -fsSL https://github.com/launchs-org/v2/releases/latest/download/install.sh | sh
 2. 環境変数 LAUNCHS_URL(${origin})と LAUNCHS_TOKEN が、設定されているか確かめる(\`launchs whoami --json\`)。トークンは、私が、環境変数で渡します。**トークンの値を、会話にも、ファイルにも、書かないでください**。
-3. \`launchs guide\` を読んで、その決まりと手順にしたがう。くわしい手順は \`launchs guide workflows\`、全てのコマンドは \`launchs commands --json\`。
+3. \`launchs skills install\` で、スキル(launchs-assess=動かせるかの判断、launchs-deploy=公開まで、launchs-ops=運用)を入れるよう、私に提案する(私が許可したら実行する)。デプロイを頼まれたら、まず launchs-assess で、動かせるか(イメージを public にできるか)を判断する。
+4. \`launchs guide\` を読んで、その決まりと手順にしたがう。くわしい手順は \`launchs guide workflows\`、全てのコマンドは \`launchs commands --json\`。
 
 # 守ること
 - 結果は、\`--json\` で受け取る。
 - **削除など、元に戻せない操作は、実行の前に、必ず、私に確認する**(私が「いいよ」と言うまで、--yes を付けない)。
 - 環境変数の値や、自動生成されたパスワードを、会話に出さない(私に「画面で確認してください」と伝える)。
-- 分からないこと(どのプロジェクトか、どのイメージか)は、推測せず、私に聞く。
+- 分からないこと(どのプロジェクトか、どのイメージか)は、推測せず、私に聞く。コマンドやエラーが分からないときは、\`launchs help <コマンド>\` に出るドキュメントの URL(https://launchs-org.github.io/v2/)を読む。
 - 何をするかを、実行の前に、短く説明する。
 
 # 私の依頼

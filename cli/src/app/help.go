@@ -28,6 +28,13 @@ func printRootHelp(env cli.Env, registry *Registry) {
 	}
 	_, _ = fmt.Fprintln(out, "")
 	printFlags(out, "共通のオプション", append(cli.GlobalFlags(), cli.Flag{Name: "help", Short: "h", Kind: cli.FlagBool, Description: "help を出す"}, cli.Flag{Name: "version", Kind: cli.FlagBool, Description: "版を出す"}))
+	_, _ = fmt.Fprintln(out, "インフラに慣れていない方へ: 最初は、`launchs skills install` で、AI(Claude Code)に、デプロイと運用を任せられます。")
+	_, _ = fmt.Fprintln(out, "")
+	_, _ = fmt.Fprintln(out, "ドキュメント:")
+	for _, link := range rootDocs {
+		_, _ = fmt.Fprintf(out, "  %s\n    %s\n", link.Title, link.URL)
+	}
+	_, _ = fmt.Fprintln(out, "")
 	_, _ = fmt.Fprintln(out, "終了コード: 0 成功 / 1 失敗 / 2 使い方の間違い / 3 認証・権限 / 4 対象が無い / 5 状態に合わない / 6 つながらない / 7 待ちの失敗・時間切れ / 8 入力が不正")
 }
 
@@ -50,6 +57,10 @@ func printCommandHelp(env cli.Env, registry *Registry, command *cli.Command) {
 		for _, child := range registry.Children(command.Path) {
 			_, _ = fmt.Fprintf(out, "  %-24s %s\n", child.Name(), child.Summary)
 		}
+		_, _ = fmt.Fprintln(out, "\nくわしいドキュメント:")
+		for _, link := range docsFor(command.Path) {
+			_, _ = fmt.Fprintf(out, "  %s\n    %s\n", link.Title, link.URL)
+		}
 		return
 	}
 	// 使い方、オプション、例。
@@ -66,6 +77,10 @@ func printCommandHelp(env cli.Env, registry *Registry, command *cli.Command) {
 		for _, example := range command.Examples {
 			_, _ = fmt.Fprintf(out, "  %s\n", example)
 		}
+	}
+	_, _ = fmt.Fprintln(out, "\nくわしいドキュメント:")
+	for _, link := range docsFor(command.Path) {
+		_, _ = fmt.Fprintf(out, "  %s\n    %s\n", link.Title, link.URL)
 	}
 	_, _ = fmt.Fprintln(out, "\n共通のオプション(--json、--yes、--project など)は、`launchs help` を見てください。")
 }
@@ -131,7 +146,8 @@ func catalogCommand(registry *Registry) *cli.Command {
 	return &cli.Command{Path: []string{"commands"}, Summary: "全てのコマンドを一覧する(--json で、機械が読める形。AI 向け)", Usage: "", Run: func(ctx *cli.Context) error {
 		all := registry.All()
 		type entry struct {
-			Name string `json:"name"`
+			Name string    `json:"name"`
+			Docs []DocLink `json:"docs"`
 			*cli.Command
 		}
 		var entries []entry
@@ -140,12 +156,12 @@ func catalogCommand(registry *Registry) *cli.Command {
 			if command.Run == nil {
 				continue
 			}
-			entries = append(entries, entry{Name: command.Name(), Command: command})
+			entries = append(entries, entry{Name: command.Name(), Docs: docsFor(command.Path), Command: command})
 			rows = append(rows, []string{command.Name(), command.Summary})
 		}
 		globalFlags := cli.GlobalFlags()
 		payload := map[string]any{
-			"version": ctx.Env.Version, "globalFlags": globalFlags, "commands": entries,
+			"version": ctx.Env.Version, "docs": rootDocs, "globalFlags": globalFlags, "commands": entries,
 			"exitCodes": map[string]int{"ok": cli.ExitOK, "failure": cli.ExitFailure, "usage": cli.ExitUsage, "auth": cli.ExitAuth, "not_found": cli.ExitNotFound, "conflict": cli.ExitConflict, "unavailable": cli.ExitUnavailable, "wait_failed": cli.ExitWaitFailed, "invalid": cli.ExitInvalid},
 		}
 		return ctx.Result(payload, func() error {

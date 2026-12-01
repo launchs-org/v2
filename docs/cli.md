@@ -13,6 +13,8 @@ crumb: "機能ごとの使い方"
 - **Claude などの AI に、任せられます**。AI 向けのガイドが、CLI の中に入っています(`launchs guide`)。
 - 専用のコマンドが無い操作も、`launchs api` で、**すべての API** に届きます([API と自動デプロイ](api.md))。
 
+> **はじめての方へ**: トークンを作って、スキルを入れて、AI に頼むだけの方法は、[AI に任せて、かんたんにデプロイする](agent-deploy.md)に、まとめてあります(Windows のパスの通し方も)。
+
 ## インストール
 
 Mac と Linux は、ターミナルで次を実行します。
@@ -22,7 +24,7 @@ curl -fsSL https://github.com/launchs-org/v2/releases/latest/download/install.sh
 ```
 
 - インストールのスクリプトは、**リリースに添えて配られます**(リポジトリの最新のファイルには、依存しません)。特定の版を入れるなら、`https://github.com/launchs-org/v2/releases/download/cli-v<版>/install.sh` です。
-- Windows は、[リリースのページ](https://github.com/launchs-org/v2/releases)から、zip を取ります(`launchs-windows-amd64.zip` など)。
+- Windows は、[リリースのページ](https://github.com/launchs-org/v2/releases)から、zip を取ります(`launchs-windows-amd64.zip` など)。パスの通し方は、[AI に任せて、かんたんにデプロイする](agent-deploy.md#windows)。
 - インストールのとき、**チェックサムを確かめて**から、置きます。合わなければ、置きません。
 - 版や置き場所を決めるときは、環境変数 `LAUNCHS_VERSION`(例: `0.1.0`)と `LAUNCHS_INSTALL_DIR`(既定は `/usr/local/bin`、書き込めなければ `~/.local/bin`)。
 - 入ったか確かめる: `launchs --version`。
@@ -123,8 +125,8 @@ AI(Claude Code など)に、launchs を任せるための仕組みが、CLI に�
 Claude Code を使っているなら、**スキル**(skills)として入れておくと、「launchs にデプロイして」「環境変数を変えて」などと頼むだけで、Claude が、自動で、CLI の決まりにしたがって、作業します(毎回、指示を貼る必要がありません)。
 
 ```
-launchs skills install                  # 自分の全てのプロジェクトで使う(~/.claude/skills/launchs)
-launchs skills install --scope project  # いまのフォルダだけ(./.claude/skills/launchs。チームで Git に入れて、共有できます)
+launchs skills install                  # 自分の全てのプロジェクトで使う(~/.claude/skills。4 つのスキルが入ります)
+launchs skills install --scope project  # いまのフォルダだけ(./.claude/skills。チームで Git に入れて、共有できます)
 ```
 
 - 入れたあと、Claude Code を開き直します(`/skills` で確認できます)。
@@ -132,6 +134,8 @@ launchs skills install --scope project  # いまのフォルダだけ(./.claude/
 - **CLI を更新したあとは、`launchs skills install --force`** で、スキルも更新します。(内容が違うスキルがあるとき、`--force` が無いと、上書きしません。)
 - 消すときは `launchs skills uninstall`。
 - Claude Code 以外のエージェントには、`--dir <置き場>` で、場所を指定できます。
+
+スキルは、4 つです: `launchs`(基本)、`launchs-assess`(デプロイの前に、動かせるかを判断)、`launchs-deploy`(ビルドから公開まで)、`launchs-ops`(ログ、調査、更新、DB への接続)。
 
 スキルに入っているのは、**安全の決まり**(結果は `--json`、削除の前に確認、秘密を会話に出さない)と、よく使うコマンド、CLI の中のガイド(`launchs guide`)への案内です。**トークンは、入っていません**(環境変数で渡します)。
 

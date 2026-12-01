@@ -12,6 +12,12 @@ launchs deploys ls --project $P                 # 状態、台数、イメージ
 launchs deploys get $D                          # 詳細(config、pending_*、pods、logPods)
 ```
 
+## 最初に(デプロイを頼まれたら)
+
+1. **このリポジトリが、動かせるかを判断する**(スキル `launchs-assess`)。イメージを public にできなければ、ここで止まる。
+2. 動かせるなら、ビルドから公開まで(スキル `launchs-deploy`)。
+3. 動き出したあとの、ログ、更新、DB への接続は、スキル `launchs-ops`。
+
 ## アプリを動かして、公開する
 
 ```bash
@@ -20,6 +26,8 @@ launchs deploys create --project my-app --image nginx:1.27 --wait  # active ま�
 launchs publish $D --project my-app --port 80                      # Service → Ingress → ルール → 反映。出力の url が、公開の URL
 ```
 
+- **作成の直後は、環境変数が無く、Pod が落ちる(5 分で起動しないと、片づけられる)**。必要な環境変数があるなら、作ってすぐ、`deploys env set … --apply --wait`。
+- **パスで振り分ける**(gateway の代わり): `launchs services create $D --port http=8080` を、deploy ごとにしてから、`launchs ingresses rules <ingressId> --rule /auth=<deployA>:8081 --rule /=<deployB>:8080 --apply --wait`(長いパスを先に)。
 - `publish` が、途中で失敗したら、出力された `ingressId` と `serviceId` で、続きをやり直す(`launchs ingresses rules …`、`--ingress` を付けて `publish`)。
 - 公開の URL は、`https://形容詞-色-動物.ベースドメイン`(自動)。自分の名前のホスト名は、画面の Ingress の「ホスト名」で足せる(API は `launchs guide api`)。
 
