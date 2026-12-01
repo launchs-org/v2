@@ -15,7 +15,7 @@
 - **待つ操作**: `--wait`(deploy、Service、Ingress の状態を、2 秒ごとに見る。`failed` と時間切れは 7)。
 - **forward**: CLI に組み込み(websocat は、要らない)。`launchs forward <deploy> [<ローカル>:]<リモート> [-- コマンド]`。コマンドつきは、つないだ状態で実行し、終了コードを引き継ぐ。`{host}`、`{port}` を置き換える。
 - **認証**: 環境変数 `LAUNCHS_URL`、`LAUNCHS_TOKEN`(AI やスクリプト向け)か、`launchs login`(設定ファイル。権限 0600)。API トークンは、画面で発行する(CLI から発行はできない。発行は、ログインした利用者だけ)。
-- **スキル**: `launchs skills install [--scope user|project] [--dir] [--force]`、`show`、`uninstall`。Claude Code の skills(`~/.claude/skills/launchs/SKILL.md` と `references/`)を置く。本文は `cli/src/guide/SKILL.md`(frontmatter の `description` が、Claude が使う場面を決める)と、4 つのガイド。違う内容があるときは `--force` が無いと上書きしない(5)。**ガイドや SKILL.md を直したら、`skills install --force` で更新できる**。
+- **スキル**: `launchs skills install [--scope user|project] [--dir] [--force]`、`show [名前]`、`uninstall`。Claude Code の skills の置き場(`~/.claude/skills`。Windows は `USERPROFILE`)に、**4 つ**を置く: `launchs`(基本。`SKILL.md` + `references/` に 4 つのガイド。本文は `cli/src/guide/SKILL.md`)、`launchs-assess`(デプロイ前の判断)、`launchs-deploy`(ビルドから公開)、`launchs-ops`(運用)。後ろの 3 つは `cli/src/guide/skills/{assess,deploy,ops}.md`(frontmatter の `description` が、使う場面を決める)。違う内容があるときは `--force` が無いと上書きしない(5)。**ガイドやスキルを直したら、`skills install --force` で更新できる**。
 - **配布**: `.github/workflows/cli-release.yml`(タグ `cli-v<版>` で、各 OS × amd64/arm64 を作り、Releases に置く。チェックサム付き)と `cli/install.sh`(チェックサムを確かめて置く)。**`install.sh` も、リリースに添える**(ワークフローが、`__LAUNCHS_VERSION__` を、そのリリースの版に置き換えて、`dist/install.sh` にする)。利用者の入口は `https://github.com/launchs-org/v2/releases/latest/download/install.sh`(`main` のファイルには依存しない。版を決めるなら `releases/download/cli-v<版>/install.sh`)。**`latest` は、リポジトリで最後に出したリリースを指すので、CLI 以外のリリースを出すときは、先に、入口を考え直すこと**(今は、リリースは CLI だけ)。`install.sh` は、偽のリリース(`LAUNCHS_RELEASE_BASE=file://…`)で、Linux の通しを確かめた(Mac は、未確認)。**リリースの実機での確認(タグを打って、install.sh を通す)は、まだ**。手元のビルドは `task cli:build`、試験は `task cli:test`。
 - **試験**: `cli/src/app/app_test.go` が、偽の API(httptest)に対して、コマンドを通しで実行する(終了コード、JSON、`--yes`、`--wait`、publish、env のマージ、api、login、guide)。`forward` は、偽の tunnel(WebSocket)で往復を確かめる。**本物の launchs に対する通しの確認は、まだ**。
 - **画面**: アカウント設定の「CLI と AI から使う」(`components/cli-section.tsx`。インストールのコマンド、環境変数、AI に渡す指示=`lib/cli-prompt.ts`)。
@@ -189,3 +189,5 @@ launchs exec -i db -- mysql -uroot -p"$PASSWORD" app < dump.sql
 - `tunnel_sessions` を、利用者に、どこで見せるか(タスクのタブか、アカウント設定か)。
 - Pod が複数のとき、`forward` で、接続ごとに Pod を変えるか(いまは、起動時に 1 つに固定)。
 - セッションの最大の同時数を、クォータ(`account_quotas`)に入れるか。
+
+- **ドキュメントへのリンク**: `launchs help`(全体と、コマンドごと)と `launchs commands --json`(`docs`)に、利用者向けのドキュメントの URL が出る(`cli/src/app/docs_links.go`。ページを足したら、ここも直す)。AI は、分からないとき、これを読む(スキルに書いてある)。
