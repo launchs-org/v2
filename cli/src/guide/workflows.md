@@ -89,7 +89,7 @@ launchs templates status <applyId> --project $P      # 進み具合
 launchs forward $D 3306 -- mysql -h '{host}' -P '{port}' -u root -p"$PASSWORD" app < dump.sql
 ```
 
-- 必要な権限は、scope `shell` のトークン(画面の deploy の「手元からつなぐ」で、その deploy だけにつなげるものを作れる)。`write` では、つなげない。
+- 必要な権限は、scope `shell` のトークン(画面の deploy の「手元からつなぐ」で、その deploy だけにつなげるものを作れる)。以前に作った `write` だけのトークンでは、つなげない。画面の「全ての操作」は、shell も含む。
 - `{host}` と `{port}` は、手元のアドレスとポートに置き換わる。コマンドの終了コードが、そのまま、CLI の終了コードになる。
 - 流し込む前に、**元のデータのバックアップを取る**。パスワードは、コマンドラインに書かず、環境変数で渡す。
 - ダンプの作り方(元のサーバーで): `mysqldump --single-transaction --routines --triggers --set-gtid-purged=OFF -u … -p DB名 > dump.sql`。MySQL と MariaDB の版の違いで、流し込めないことがある。

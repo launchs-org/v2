@@ -107,7 +107,7 @@ URL は、`/api/v1` の外(`/tunnel/v1/…`)。認証は `Authorization: Bearer 
 ## 認証と権限
 
 - **access token(ログインの JWT)と、API トークン(`lkt_…`)の、どちらでも通す**。検証は、既存の共有コード(`shared/jwtverify`、`shared/apitoken`、失効の確認 `APITokenRepository.IsActive`)を使う。
-- **新しい scope `shell`**: `/tunnel/v1/…` の呼び出しだけを許す。`write` は、`/api/v1` の全ての操作を許すが、**`shell` は含まない**(コンテナの中を丸ごと操作できるため。入れたいなら、`shell` を足して発行する)。`shell` だけのトークンは、`/api/v1` を呼べない。
+- **新しい scope `shell`**: `/tunnel/v1/…` の呼び出しだけを許す。`write` は、`/api/v1` の全ての操作を許すが、**サーバーの規則として、`shell` は含まない**(コンテナの中を丸ごと操作できるため。入れたいなら、`shell` を足して発行する)。**画面の「全ての操作」は、`["write","shell"]` で発行する**(期限は必須で、90 日まで。`frontend/components/api-token-section.tsx` の `SCOPES_OF_CHOICE`)。「Pod への接続だけ」は、`["shell"]`。以前に発行した `write` だけのトークンは、forward できない(`launchs whoami` の `canForward` で分かる)。`shell` だけのトークンは、`/api/v1` を呼べない。
 - **`shell` のトークンは、有効期限を必須にする**(最長 90 日)。画面の発行では、deploy かプロジェクトで対象を絞るように勧める(絞らなくても発行はできるが、警告を出す)。
 - **持ち主だけ**: deploy → プロジェクト → 持ち主を DB で確かめる。他人の deploy は 404(存在を教えない)。
 - 管理用の止め方: 環境変数 `TUNNEL_ENABLED=false` で、全体を止められる(503)。
