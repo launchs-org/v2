@@ -1,5 +1,6 @@
 "use client"
 
+import { docsUrl } from "@/lib/docs"
 import { useEffect, useState } from "react"
 import useSWR from "swr"
 import { authenticatedFetcher } from "@/lib/api"
@@ -122,6 +123,8 @@ export function ConsoleShell({ user, onLogout }: ConsoleShellProps) {
           <div className="grow" />
           {project && <TopPending project={project} refreshInterval={refreshInterval} nav={nav} />}
           {view === "projects" && <><label className="srch" style={{ width: 240 }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="検索" aria-label="検索" /></label><button className="btn primary" type="button" onClick={() => setCreateTick((tick) => tick + 1)}>+ プロジェクトを作成</button></>}
+          {/* 利用者向けのドキュメント(新しいタブで開く)。狭い画面では、ユーザーメニューに入れる */}
+          {!narrow && <a className="btn sm ghost" href={docsUrl()} target="_blank" rel="noopener noreferrer" title="使い方のドキュメントを、新しいタブで開く">ドキュメント</a>}
           <button className="btn sm ghost" type="button" onClick={() => setPolling((current) => !current)} title="自動更新の切り替え"><span className={`badge ${polling ? "b-ok live" : "b-dim"}`}><i />{polling ? "自動更新" : "更新停止"}</span></button>
           <div style={{ position: "relative" }} data-user-menu>
             <button className="btn ico ghost" type="button" onClick={() => setUserMenu((current) => !current)} aria-label="ユーザーメニュー" aria-expanded={userMenu}><span style={{ width: 32, height: 32, borderRadius: "50%", background: "var(--accent)", color: "var(--ink)", display: "grid", placeItems: "center", fontWeight: 500 }}>{user.userName.slice(0, 1).toUpperCase()}</span></button>
@@ -131,6 +134,7 @@ export function ConsoleShell({ user, onLogout }: ConsoleShellProps) {
                 <button type="button" role="menuitem" onClick={() => nav.go("projects")}><span className="t">プロジェクト一覧</span></button>
                 <button type="button" role="menuitem" onClick={() => nav.go("quota")}><span className="t">クォータ</span></button>
                 <button type="button" role="menuitem" onClick={() => nav.go("account")}><span className="t">アカウント設定</span></button>
+                <button type="button" role="menuitem" onClick={() => window.open(docsUrl(), "_blank", "noopener,noreferrer")}><span className="t">ドキュメント</span></button>
                 <button type="button" role="menuitem" onClick={() => void onLogout()}><span className="t" style={{ color: "var(--bad)" }}>ログアウト</span></button>
               </div>
             )}
