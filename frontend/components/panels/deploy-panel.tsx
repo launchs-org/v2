@@ -11,6 +11,7 @@ import { ApplyBar, Badge, DiffBox, ErrorState, isBusyStatus, LoadingState, Modal
 import { LogTail } from "@/components/log-tail"
 import { TagEditor } from "@/components/tag-editor"
 import { DeployWebhookCard } from "@/components/deploy-webhook-card"
+import { EnvImport } from "@/components/env-import"
 import { MetricsPanel } from "@/components/metrics-panel"
 import { ConfigMapMountsTab } from "@/components/panels/configmap-mounts-tab"
 import { PanelFrame } from "@/components/panels/panel-frame"
@@ -259,6 +260,8 @@ function ConfigTab({ data, locked, busy, run }: TabProps) {
     <div className="col">
       <div className="card pad" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <div className="row"><h2 className="h2 grow">環境変数</h2><button className="btn sm" type="button" onClick={() => setRows([...rows, ["", ""]])} disabled={locked}>+ 追加</button></div>
+        {/* .env ファイルの、ドロップ・選択・貼り付け(読み込むと、下の欄が下書きとして変わる) */}
+        <EnvImport rows={rows} onChange={setRows} disabled={locked} />
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {rows.map(([key, value], index) => (
             <div key={index} className="row" style={{ flexWrap: "nowrap", gap: 8 }}>

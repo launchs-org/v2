@@ -1,5 +1,6 @@
 "use client"
 
+import { docsUrl } from "@/lib/docs"
 import { useRef, useState } from "react"
 import Script from "next/script"
 import useSWR from "swr"
@@ -121,6 +122,7 @@ export function LoginScreen({ onSubmit, loading, error, adminOnly = false }: Log
             <button className="btn primary" type="submit" style={{ minHeight: 46 }} disabled={loading || challengeUnavailable || (turnstileEnabled && !turnstileToken)}>
               {loading ? "処理しています…" : mode === "login" ? "ログイン" : "アカウントを作成"}
             </button>
+            {!adminOnly && <a className="faint" style={{ fontSize: 13, textAlign: "center" }} href={docsUrl()} target="_blank" rel="noopener noreferrer">使い方のドキュメント</a>}
             {adminOnly
               ? <a className="faint" style={{ fontSize: 13, textAlign: "center" }} href="/">← 通常のログインへ</a>
               : <a className="faint" style={{ fontSize: 13, textAlign: "center" }} href="/admin">管理者の方は、こちらからログイン</a>}

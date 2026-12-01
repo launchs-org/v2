@@ -38,6 +38,7 @@ home: true
 | ページ | 内容 |
 |---|---|
 | [アプリを動かす(デプロイ)](deploy.md) | 動かす、設定を変える、台数を増やす、止める |
+| [.env ファイルで環境変数を入れる](env-file.md) | 手元の .env を、ドロップして、まとめて読み込む |
 | [インターネットに公開する](publish.md) | URL を付けて、誰でも開けるようにする |
 | [データと設定ファイル](storage.md) | ボリュームと ConfigMap の使い方 |
 | [DBを使う場合](database.md) | データベースを動かして、アプリからつなぐ |
@@ -65,6 +66,7 @@ home: true
 
 - **とにかく動かしたい** → [最初にデプロイする方法](first-deploy.md)
 - **言葉を知りたい** → [コンテナ](what-is-container.md)、[ボリューム](what-is-volume.md)、[Service](what-is-service.md)、[Ingress](what-is-ingress.md)、[ConfigMap](what-is-configmap.md)、[タグ](what-is-tag.md)、[タスク](what-is-task.md)、[メトリクス](metrics.md)
+- **環境変数を、まとめて入れたい** → [.env ファイルで環境変数を入れる](env-file.md)
 - **データベースを使いたい** → [DBを使う場合](database.md)
 - **push で自動デプロイしたい** → [GitHub との連携](github.md)、[CI/CD をする方法](cicd.md)
 - **運営する人** → [管理者向けページ](admin.md)
