@@ -18,9 +18,10 @@ crumb: "機能ごとの使い方"
 Mac と Linux は、ターミナルで次を実行します。
 
 ```
-curl -fsSL https://raw.githubusercontent.com/launchs-org/v2/main/cli/install.sh | sh
+curl -fsSL https://github.com/launchs-org/v2/releases/latest/download/install.sh | sh
 ```
 
+- インストールのスクリプトは、**リリースに添えて配られます**(リポジトリの最新のファイルには、依存しません)。特定の版を入れるなら、`https://github.com/launchs-org/v2/releases/download/cli-v<版>/install.sh` です。
 - Windows は、[リリースのページ](https://github.com/launchs-org/v2/releases)から、zip を取ります(`launchs-windows-amd64.zip` など)。
 - インストールのとき、**チェックサムを確かめて**から、置きます。合わなければ、置きません。
 - 版や置き場所を決めるときは、環境変数 `LAUNCHS_VERSION`(例: `0.1.0`)と `LAUNCHS_INSTALL_DIR`(既定は `/usr/local/bin`、書き込めなければ `~/.local/bin`)。

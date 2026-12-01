@@ -59,6 +59,16 @@ jobs:
           (cd dist && sha256sum launchs-* > SHA256SUMS)
           ls -l dist
 
+      # インストールのスクリプトも、リリースに添える(利用者は、リリースの install.sh を使う。リポジトリの main には、依存しない)。
+      # 既定の版を、このリリースの版にして置く。チェックサム(SHA256SUMS)の対象は、バイナリだけ(上で、先に作ってある)。
+      - name: install.sh を、リリースに添える
+        run: |
+          set -euo pipefail
+          version="${VERSION#cli-v}"
+          sed "s/__LAUNCHS_VERSION__/${version}/" cli/install.sh > dist/install.sh
+          grep -q "default_version=\"${version}\"" dist/install.sh
+          sh -n dist/install.sh
+
       - name: GitHub Releases に置く
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,4 +77,4 @@ jobs:
           version="${VERSION#cli-v}"
           tag="cli-v${version}"
           # 同じ版が、すでにあるときは、置き換えずに、失敗する(出したものを、後から変えない)。
-          gh release create "$tag" dist/* --title "launchs CLI ${version}" --notes "launchs CLI ${version}。インストール: https://launchs-org.github.io/v2/cli.html" --target "${GITHUB_SHA}"
+          gh release create "$tag" dist/* --title "launchs CLI ${version}" --notes "launchs CLI ${version}。インストール: curl -fsSL https://github.com/launchs-org/v2/releases/download/cli-v${version}/install.sh | sh(くわしくは https://launchs-org.github.io/v2/cli.html)" --target "${GITHUB_SHA}"

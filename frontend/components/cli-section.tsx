@@ -8,7 +8,7 @@ import { CopyButton } from "@/components/api-token-section"
 const SKILL_COMMAND = "launchs skills install"
 
 /** インストールのコマンド(Mac と Linux)。 */
-const INSTALL_COMMAND = "curl -fsSL https://raw.githubusercontent.com/launchs-org/v2/main/cli/install.sh | sh"
+const INSTALL_COMMAND = "curl -fsSL https://github.com/launchs-org/v2/releases/latest/download/install.sh | sh"
 
 /**
  * アカウント設定の「CLI と AI から使う」。

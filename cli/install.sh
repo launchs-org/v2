@@ -1,7 +1,8 @@
 #!/bin/sh
 # launchs CLI のインストールスクリプト。
-# 使い方: curl -fsSL https://raw.githubusercontent.com/launchs-org/v2/main/cli/install.sh | sh
-#   版を決めるとき: ... | LAUNCHS_VERSION=0.1.0 sh
+# 使い方: curl -fsSL https://github.com/launchs-org/v2/releases/latest/download/install.sh | sh
+#   (このスクリプトは、リリースに添えて配られる。リリースごとに、そのリリースの版が、既定の版として入る)
+#   版を決めるとき: ... | LAUNCHS_VERSION=0.1.0 sh   (その版のスクリプト: https://github.com/launchs-org/v2/releases/download/cli-v0.1.0/install.sh)
 #   場所を決めるとき: ... | LAUNCHS_INSTALL_DIR=$HOME/bin sh
 #   取り先を替えるとき(ミラー、試験): LAUNCHS_RELEASE_BASE=https://example.com/releases/cli-v0.1.0(その下の launchs-<OS>-<CPU>.tar.gz と SHA256SUMS を取る。file:// も可)
 # GitHub Releases から、自分の OS 向けのバイナリを取って、チェックサムを確かめてから、置く。
@@ -23,7 +24,11 @@ case "$(uname -m)" in
 esac
 
 # 版を決める(指定がなければ、最新の cli-v… のリリース)。
-version="${LAUNCHS_VERSION:-}"
+# 既定の版は、リリースのときに、この行の印(下の __LAUNCHS_VERSION__)が、そのリリースの版に置き換わる(.github/workflows/cli-release.yml)。
+# 置き換わっていない(リポジトリから直接取った)ときは、最新のリリースを調べる。
+default_version="__LAUNCHS_VERSION__"
+case "$default_version" in __*) default_version="" ;; esac
+version="${LAUNCHS_VERSION:-$default_version}"
 if [ -z "$version" ] && [ -n "${LAUNCHS_RELEASE_BASE:-}" ]; then
   version="custom"
 fi
