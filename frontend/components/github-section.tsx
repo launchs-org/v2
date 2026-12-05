@@ -5,6 +5,7 @@ import useSWR from "swr"
 import { api, authenticatedFetcher } from "@/lib/api"
 import { messageOf, rememberedWizard, type GitHubStatus } from "@/lib/github"
 import { ToastNotice } from "@/components/ui-kit"
+import { WorkflowNotice } from "@/components/github/workflow-notice"
 
 /** GitHub の許可のあとに、画面へ戻ってきたときの結果(URL の ?github=…)。 */
 const RETURN_MESSAGE: Record<string, { message: string; type: "success" | "error" }> = {
@@ -63,6 +64,7 @@ export function GitHubSection() {
         <h2 className="h2">GitHub</h2>
         <div className="faint" style={{ fontSize: 12.5 }}>接続すると、「+ デプロイを追加」の「GitHub のリポジトリから」で、公開リポジトリのアプリを公開できます。</div>
       </div>
+      {data?.available && <WorkflowNotice />}
       {error && !data && <div className="mut">状態を取得できませんでした。</div>}
       {data && !data.available && <div className="faint" style={{ fontSize: 12.5 }}>このサーバーでは、GitHub は設定されていません。</div>}
       {data?.available && !data.connected && <div><button className="btn primary" type="button" disabled={busy} onClick={() => void connect()}>GitHub で許可する</button></div>}

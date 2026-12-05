@@ -5,6 +5,7 @@ import useSWR from "swr"
 import { api, authenticatedFetcher } from "@/lib/api"
 import { KindIcon } from "@/components/kind-icon"
 import { GitHubProgress } from "@/components/github/github-progress"
+import { WorkflowNotice } from "@/components/github/workflow-notice"
 import { CACHE_POLL_MS, DATABASE_CHOICES, messageOf, rememberWizard, type GitHubApp, type GitHubRepositories, type GitHubSource, type GitHubStatus } from "@/lib/github"
 import { SPEC_CHOICES, validatePort } from "@/lib/wizard"
 import { EnvEditor } from "@/components/env-editor"
@@ -262,6 +263,8 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                   {status.error && alert(messageOf(status.error, "GitHub の状態を取得できませんでした"))}
                   {!status.data && !status.error && <div className="mut">読み込んでいます…</div>}
                   {status.data && !status.data.available && <div className="mut">このサーバーでは、GitHub は設定されていません。管理者にお問い合わせください。</div>}
+                  {/* つなぐ前と、選ぶ前に、コミットされることを知らせる。 */}
+                  {status.data?.available && <WorkflowNotice />}
                   {status.data?.available && !connected && (
                     <>
                       <div className="mut">GitHub の許可をすると、公開リポジトリを選ぶだけで、アプリを公開できます。許可の画面のあと、ここに戻ります。</div>
@@ -277,7 +280,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                       {repositories.error && alert(messageOf(repositories.error, "リポジトリを取得できませんでした"))}
                       {repositories.data?.error && !repositories.data.loading && alert(repositories.data.error)}
                       {(!repositories.data || (!repositories.data.fetchedAt && repositories.data.loading)) && !repositories.error && <div className="mut">読み込んでいます…</div>}
-                      <div className="col" style={{ gap: 6, maxHeight: 300, overflow: "auto" }}>
+                      <div className="col" style={{ gap: 6, maxHeight: 240, overflow: "auto" }}>
                         {visible.map((item) => <button key={item.fullName} type="button" className={`opt ${repository === item.fullName ? "on" : ""}`} onClick={() => choose(item.fullName)}><span className="mono">{item.fullName}</span></button>)}
                       </div>
                       {repositories.data?.fetchedAt && !visible.length && <div className="mut">当てはまる公開リポジトリがありません。</div>}
