@@ -16,8 +16,68 @@ permissions:
   contents: read
 
 jobs:
-  image:
+  # Go のサービスは、ko で、1 つのジョブの中で順に作る(shared/ と依存のコンパイル結果を、使い回すため)。
+  go-images:
     # ラベルがあり、かつ、このリポジトリのブランチからの PR だけ(fork には、push の権限を渡さない)。
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'preview') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 反映するときに指すコミットと合わせるため、マージ後の仮のコミットではなく、PR の先頭を使う。
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: true
+          token: ${{ secrets.TEMPLATES_TOKEN || github.token }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          # コンパイル結果は、下の actions/cache で、まとめて保存する。
+          cache: false
+
+      # キーにコミットを含めて、毎回、新しい結果を保存し、直近のものから復元する。
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ko-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.event.pull_request.head.sha }}
+          restore-keys: |
+            ko-${{ runner.os }}-${{ hashFiles('go.sum') }}-
+            ko-${{ runner.os }}-
+
+      - uses: ko-build/setup-ko@v0.9
+        with:
+          version: v0.18.0
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: ko でビルドして push する
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tag="pr-${NUMBER}-${HEAD_SHA::7}"
+          for name in backend worker watcher auth logcollector accessstats exporter tunnel admin; do
+            echo "::group::${name}"
+            KO_DOCKER_REPO="${registry}/${name}" ko build --bare --sbom=none --tags="$tag" \
+              --image-label="org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" "./${name}/src"
+            echo "::endgroup::"
+          done
+
+  # frontend と migrate は Go ではないので、Docker で作る。
+  image:
     if: >-
       contains(github.event.pull_request.labels.*.name, 'preview') &&
       github.event.pull_request.head.repo.full_name == github.repository
@@ -30,15 +90,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: backend, dockerfile: backend/dockerfile}
-          - {name: worker, dockerfile: worker/dockerfile}
-          - {name: watcher, dockerfile: watcher/dockerfile}
-          - {name: auth, dockerfile: auth/dockerfile}
-          - {name: logcollector, dockerfile: logcollector/dockerfile}
-          - {name: accessstats, dockerfile: accessstats/dockerfile}
-          - {name: exporter, dockerfile: exporter/dockerfile}
-          - {name: tunnel, dockerfile: tunnel/dockerfile}
-          - {name: admin, dockerfile: admin/dockerfile}
           - {name: frontend, dockerfile: frontend/dockerfile}
           - {name: migrate, dockerfile: migrations/dockerfile}
     steps:
