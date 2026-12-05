@@ -6,6 +6,7 @@ import { api, authenticatedFetcher } from "@/lib/api"
 import { messageOf, rememberedWizard, type GitHubStatus } from "@/lib/github"
 import { ToastNotice } from "@/components/ui-kit"
 import { WorkflowNotice } from "@/components/github/workflow-notice"
+import { GitHubPermissions } from "@/components/github/github-permissions"
 
 /** GitHub の許可のあとに、画面へ戻ってきたときの結果(URL の ?github=…)。 */
 const RETURN_MESSAGE: Record<string, { message: string; type: "success" | "error" }> = {
@@ -75,6 +76,7 @@ export function GitHubSection() {
           <button className="btn danger" type="button" disabled={busy} onClick={() => void disconnect()}>解除する</button>
         </div>
       )}
+      {data?.connected && <GitHubPermissions permissionsUrl={data.permissionsUrl} onChanged={() => void mutate()} />}
       {toast && <ToastNotice message={toast.message} type={toast.type} onDismiss={() => setToast(null)} />}
     </div>
   )

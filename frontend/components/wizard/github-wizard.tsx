@@ -6,6 +6,7 @@ import { api, authenticatedFetcher } from "@/lib/api"
 import { KindIcon } from "@/components/kind-icon"
 import { GitHubProgress } from "@/components/github/github-progress"
 import { WorkflowNotice } from "@/components/github/workflow-notice"
+import { GitHubPermissions } from "@/components/github/github-permissions"
 import { CACHE_POLL_MS, DATABASE_CHOICES, messageOf, rememberWizard, type GitHubApp, type GitHubRepositories, type GitHubSource, type GitHubStatus } from "@/lib/github"
 import { SPEC_CHOICES, validatePort } from "@/lib/wizard"
 import { EnvEditor } from "@/components/env-editor"
@@ -167,6 +168,12 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
    * @param fullName 「所有者/名前」。
    */
   function choose(fullName: string) {
+    setError("")
+    // 同じものを選び直したときは、ビルドの選択を残して進む。
+    if (fullName === repository) {
+      setStep(1)
+      return
+    }
     setRepository(fullName)
     setMethod("")
     setDockerfile("")
@@ -257,6 +264,13 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
             </ol>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 14, flex: 1 }}>
+              {/* 2 ページ目から: 選んだリポジトリと、選び直し。 */}
+              {step !== STEP.repository && (
+                <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+                  <span className="mono grow" style={{ wordBreak: "break-all" }}>{repository}</span>
+                  <button className="btn sm" type="button" disabled={busy} onClick={() => { setError(""); setStep(STEP.repository) }}>リポジトリを選び直す</button>
+                </div>
+              )}
               {/* 1. リポジトリ */}
               {step === STEP.repository && (
                 <>
@@ -284,7 +298,8 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                         {visible.map((item) => <button key={item.fullName} type="button" className={`opt ${repository === item.fullName ? "on" : ""}`} onClick={() => choose(item.fullName)}><span className="mono">{item.fullName}</span></button>)}
                       </div>
                       {repositories.data?.fetchedAt && !visible.length && <div className="mut">当てはまる公開リポジトリがありません。</div>}
-                      <div className="faint" style={{ fontSize: 12.5 }}>使えるのは、{status.data?.login} さんの公開リポジトリだけです。</div>
+                      <div className="faint" style={{ fontSize: 12.5 }}>{status.data?.login} さんと、所属する organization の、書き込める公開リポジトリが出ます。出てこないときは、許可を確かめて「更新」を押してください。</div>
+                      <GitHubPermissions permissionsUrl={status.data?.permissionsUrl ?? ""} beforeRedirect={() => rememberWizard(project.projectId)} onChanged={() => void status.mutate()} />
                     </>
                   )}
                 </>
@@ -294,7 +309,6 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
               {step === STEP.build && (
                 <>
                   <div><h3 className="h2">ビルドの方法</h3><div className="mut" style={{ fontSize: 13 }}>中身から推測しました。よければ、そのまま次へ。</div></div>
-                  <div className="mono" style={{ wordBreak: "break-all" }}>{repository}</div>
                   {source.error && alert(messageOf(source.error, "中身を読めませんでした"))}
                   {source.data?.error && !source.data.loading && alert(source.data.error)}
                   {!sourceReady && !source.error && (!source.data || source.data.loading) && <div className="mut">中身を調べています…</div>}

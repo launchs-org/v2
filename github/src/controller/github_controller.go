@@ -84,6 +84,8 @@ type githubStatusResponse struct {
 	Login string `json:"login"`
 	// BaseDomain は、公開するホスト名の後ろ。
 	BaseDomain string `json:"baseDomain"`
+	// PermissionsURL は、organization の許可を与える GitHub の画面(つないでいなければ空)。
+	PermissionsURL string `json:"permissionsUrl"`
 }
 
 // githubURLResponse は、移動先の応答。
@@ -166,7 +168,7 @@ func (githubController *GitHubController) Status(echoContext *echo.Context) erro
 	if statusError != nil {
 		return statusError
 	}
-	return echoContext.JSON(http.StatusOK, githubStatusResponse{Available: status.Available, Connected: status.Connected, Login: status.Login, BaseDomain: githubController.baseDomain})
+	return echoContext.JSON(http.StatusOK, githubStatusResponse{Available: status.Available, Connected: status.Connected, Login: status.Login, BaseDomain: githubController.baseDomain, PermissionsURL: status.PermissionsURL})
 }
 
 // Authorize は、POST /github/authorize のハンドラー。

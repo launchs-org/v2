@@ -97,3 +97,49 @@ func TestPutWorkflow(testingContext *testing.T) {
 		testingContext.Fatalf("受け付けました: %v", nameError)
 	}
 }
+
+// TestPublicRepositoriesAndPermissions は、organization も含めて複数ページを読み、書き込めないものを見分け、
+// 許可されていない操作を、回数の上限と区別することを確かめる。
+func TestPublicRepositoriesAndPermissions(testingContext *testing.T) {
+	// 偽の GitHub。1 ページ目は 100 件、2 ページ目は 1 件。
+	remaining := "10"
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/user/repos" {
+			writer.Header().Set("X-RateLimit-Remaining", remaining)
+			writer.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if request.URL.Query().Get("affiliation") != "owner,organization_member" {
+			writer.WriteHeader(http.StatusNotFound)
+			return
+		}
+		count := 100
+		if request.URL.Query().Get("page") == "2" {
+			count = 1
+		}
+		_ = json.NewEncoder(writer).Encode(make([]Repository, count))
+	}))
+	defer server.Close()
+	client := NewClient(Config{APIBaseURL: server.URL, WebBaseURL: "https://github.test", ClientID: "abc"})
+	// 2 ページ分を読む。
+	repositories, listError := client.PublicRepositories(context.Background(), "token")
+	if listError != nil || len(repositories) != 101 {
+		testingContext.Fatalf("件数が違います: %d %v", len(repositories), listError)
+	}
+	// 書き込めるのは、権限があり、アーカイブされていないもの。
+	if !(Repository{}).Writable() || !(Repository{Permissions: &RepositoryPermissions{Push: true}}).Writable() ||
+		(Repository{Permissions: &RepositoryPermissions{}}).Writable() || (Repository{Archived: true}).Writable() {
+		testingContext.Error("書き込めるかの判定が違います")
+	}
+	// 残りがある 403 は、許可の問題。残りが 0 の 403 は、そうしない。
+	if _, forbiddenError := client.Login(context.Background(), "token"); !errors.Is(forbiddenError, ErrForbidden) {
+		testingContext.Errorf("ErrForbidden ではありません: %v", forbiddenError)
+	}
+	remaining = "0"
+	if _, limitError := client.Login(context.Background(), "token"); limitError == nil || errors.Is(limitError, ErrForbidden) {
+		testingContext.Errorf("回数の上限を、許可の問題にしました: %v", limitError)
+	}
+	if client.PermissionsURL() != "https://github.test/settings/connections/applications/abc" {
+		testingContext.Errorf("画面の URL が違います: %s", client.PermissionsURL())
+	}
+}

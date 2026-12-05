@@ -13,11 +13,11 @@
 
 | Method | Path | 内容 | 応答 |
 |---|---|---|---|
-| GET | /github | 状態。`baseDomain` は、独自の名前の後ろ | `{available, connected, login, baseDomain}` |
+| GET | /github | 状態。`baseDomain` は、独自の名前の後ろ | `{available, connected, login, baseDomain, permissionsUrl}` |
 | POST | /github/authorize | 許可の画面の URL。照合の Cookie を付ける | `{url}` |
 | GET | /github/callback | 戻り先(認証ヘッダーなし)。state の署名と Cookie を確かめる | 302 `/?github=connected\|denied\|error` |
-| DELETE | /github | 解除(GitHub 側の許可も取り消す) | `{}` |
-| GET | /github/repositories?refresh= | public リポジトリ(最大 100 件)の控え | `{repositories:[{fullName}], loading, fetchedAt, error}` |
+| DELETE | /github | 解除(GitHub 側の許可 = grant も取り消す。同じ GitHub アカウントでつないだ他の利用者の token も無効になる)。画面の「権限を付け直す」は、これと `authorize` を続けて呼ぶ | `{}` |
+| GET | /github/repositories?refresh= | 本人と、所属する organization の、書き込める public リポジトリ(最大 300 件。アーカイブは除く)の控え | `{repositories:[{fullName}], loading, fetchedAt, error}` |
 | GET | /github/source?repository=&refresh= | 構成の控え。`ports` は、Dockerfile の `EXPOSE` から読んだポート。一覧の控えに無いリポジトリは 404 | `{image, folders:[{path,kinds}], dockerfiles, ports:{<Dockerfile のパス>: ポート}, loading, fetchedAt, error}` |
 
 **一覧と構成は、画面のリクエストでは GitHub を呼ばない**(`github_caches` を読むだけ)。読み取りは、見回り役(リーダー)がまとめて行う。

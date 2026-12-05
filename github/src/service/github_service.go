@@ -40,6 +40,8 @@ type GitHubStatus struct {
 	Connected bool
 	// Login は、GitHub のアカウント名。
 	Login string
+	// PermissionsURL は、organization の許可を与える GitHub の画面。
+	PermissionsURL string
 }
 
 // GitHubService は、GitHub の接続と、リポジトリの読み取りを行う。
@@ -123,7 +125,7 @@ func (githubService *GitHubService) Status(requestContext context.Context, userI
 		return GitHubStatus{}, findError
 	}
 	// つないでいる。
-	return GitHubStatus{Available: true, Connected: true, Login: connection.Login}, nil
+	return GitHubStatus{Available: true, Connected: true, Login: connection.Login, PermissionsURL: githubService.client.PermissionsURL()}, nil
 }
 
 // Authorize は、許可の画面の URL と、ブラウザに持たせる照合の値を作る。
@@ -262,6 +264,8 @@ func githubError(cause error) error {
 	switch {
 	case errors.Is(cause, github.ErrNotFound):
 		return apperror.Wrap(apperror.KindNotFound, "対象のリポジトリがありません", cause)
+	case errors.Is(cause, github.ErrForbidden):
+		return apperror.Wrap(apperror.KindConflict, "GitHub が許可しませんでした。organization のリポジトリは、GitHub で organization に許可を与えてください(branch の保護で、直接のコミットが禁止されている場合もあります)", cause)
 	case errors.Is(cause, github.ErrUnauthorized):
 		return apperror.Wrap(apperror.KindConflict, "GitHub の許可が無効です。接続を解除して、つなぎ直してください", cause)
 	case errors.Is(cause, github.ErrNotManaged):
@@ -272,7 +276,7 @@ func githubError(cause error) error {
 	return apperror.Wrap(apperror.KindUnavailable, "GitHub の操作に失敗しました", cause)
 }
 
-// Repositories は、利用者の public リポジトリを返す。
+// Repositories は、利用者と organization の、書き込める public リポジトリを返す。
 //
 // 引数:
 //   - requestContext: キャンセルや期限を伝える context。
@@ -291,7 +295,7 @@ func (githubService *GitHubService) Repositories(requestContext context.Context,
 	if listError != nil {
 		return nil, githubError(listError)
 	}
-	return slices.DeleteFunc(repositories, func(item github.Repository) bool { return item.Private }), nil
+	return slices.DeleteFunc(repositories, func(item github.Repository) bool { return item.Private || !item.Writable() }), nil
 }
 
 // repository は、利用者の public リポジトリの一覧にあるものだけを返す(画面の値は信用しない)。
