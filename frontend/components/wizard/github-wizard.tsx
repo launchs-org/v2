@@ -5,7 +5,7 @@ import useSWR from "swr"
 import { api, authenticatedFetcher } from "@/lib/api"
 import { KindIcon } from "@/components/kind-icon"
 import { GitHubProgress } from "@/components/github/github-progress"
-import { messageOf, rememberWizard, type GitHubApp, type GitHubRepositories, type GitHubSource, type GitHubStatus } from "@/lib/github"
+import { CACHE_POLL_MS, messageOf, rememberWizard, type GitHubApp, type GitHubRepositories, type GitHubSource, type GitHubStatus } from "@/lib/github"
 import { SPEC_CHOICES, validatePort } from "@/lib/wizard"
 import type { Nav } from "@/lib/nav"
 import type { Project, QuotaResponse } from "@/lib/types"
@@ -51,8 +51,11 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
   const dialogRef = useRef<HTMLDivElement>(null)
   const status = useSWR<GitHubStatus>("/api/v1/github", authenticatedFetcher)
   const connected = status.data?.connected === true
-  const repositories = useSWR<GitHubRepositories>(connected ? "/api/v1/github/repositories" : null, authenticatedFetcher)
-  const source = useSWR<GitHubSource>(repository ? `/api/v1/github/source?repository=${encodeURIComponent(repository)}` : null, authenticatedFetcher, { revalidateOnFocus: false })
+  // 一覧と中身は、サーバーの控えを読む。読み込み中の間だけ、読み直す。
+  const repositories = useSWR<GitHubRepositories>(connected ? "/api/v1/github/repositories" : null, authenticatedFetcher, { revalidateOnFocus: false, refreshInterval: (latest) => (latest?.loading ? CACHE_POLL_MS : 0) })
+  const source = useSWR<GitHubSource>(repository ? `/api/v1/github/source?repository=${encodeURIComponent(repository)}` : null, authenticatedFetcher, { revalidateOnFocus: false, refreshInterval: (latest) => (latest?.loading ? CACHE_POLL_MS : 0) })
+  // 一度でも読めた中身があるか(読み直し中は、前の内容を使う)。
+  const sourceReady = Boolean(source.data?.fetchedAt) && !source.data?.error
   const { data: quota } = useSWR<QuotaResponse>("/api/v1/quota", authenticatedFetcher, { revalidateOnFocus: false })
 
   // 開いたら、ダイアログにフォーカスを移す。
@@ -92,6 +95,16 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
     } catch (caught) {
       setError(messageOf(caught, "接続を始められませんでした"))
       setBusy(false)
+    }
+  }
+
+  /** 「更新」が押されたとき: サーバーに、GitHub からの読み直しを依頼する。 */
+  async function refresh() {
+    setError("")
+    try {
+      await repositories.mutate(api.get<GitHubRepositories>("/api/v1/github/repositories?refresh=1"), { revalidate: false })
+    } catch (caught) {
+      setError(messageOf(caught, "更新できませんでした"))
     }
   }
 
@@ -176,13 +189,17 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                   )}
                   {connected && (
                     <>
-                      <label className="lbl">リポジトリを探す<input className="inp" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="名前の一部" autoFocus /></label>
+                      <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "nowrap" }}>
+                        <label className="lbl grow">リポジトリを探す<input className="inp" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="名前の一部" autoFocus /></label>
+                        <button className="btn" type="button" disabled={repositories.data?.loading} onClick={() => void refresh()}>{repositories.data?.loading ? "読み込み中…" : "更新"}</button>
+                      </div>
                       {repositories.error && alert(messageOf(repositories.error, "リポジトリを取得できませんでした"))}
-                      {!repositories.data && !repositories.error && <div className="mut">読み込んでいます…</div>}
+                      {repositories.data?.error && !repositories.data.loading && alert(repositories.data.error)}
+                      {(!repositories.data || (!repositories.data.fetchedAt && repositories.data.loading)) && !repositories.error && <div className="mut">読み込んでいます…</div>}
                       <div className="col" style={{ gap: 6, maxHeight: 300, overflow: "auto" }}>
                         {visible.map((item) => <button key={item.fullName} type="button" className={`opt ${repository === item.fullName ? "on" : ""}`} onClick={() => choose(item.fullName)}><span className="mono">{item.fullName}</span></button>)}
                       </div>
-                      {repositories.data && !visible.length && <div className="mut">当てはまる公開リポジトリがありません。</div>}
+                      {repositories.data?.fetchedAt && !visible.length && <div className="mut">当てはまる公開リポジトリがありません。</div>}
                       <div className="faint" style={{ fontSize: 12.5 }}>使えるのは、{status.data?.login} さんの公開リポジトリだけです。</div>
                     </>
                   )}
@@ -194,8 +211,9 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                 <>
                   <div className="mono" style={{ wordBreak: "break-all" }}>{repository}</div>
                   {source.error && alert(messageOf(source.error, "中身を読めませんでした"))}
-                  {!source.data && !source.error && <div className="mut">中身を調べています…</div>}
-                  {source.data && (
+                  {source.data?.error && !source.data.loading && alert(source.data.error)}
+                  {!sourceReady && !source.error && (!source.data || source.data.loading) && <div className="mut">中身を調べています…</div>}
+                  {source.data && sourceReady && (
                     <>
                       <div className="card pad">{selectedMethod === "dockerfile" ? <>見つけた <span className="mono">{selectedDockerfile}</span> を使って、ビルドします。</> : <>フォルダー <span className="mono">{selectedFolder === "." ? "(直下)" : selectedFolder}</span> の言語を自動で判定して、ビルドします。</>}<div className="mut" style={{ fontSize: 13 }}>このままでよければ、「次へ」を押してください。</div></div>
                       <details>
@@ -277,7 +295,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
 
             <div className="row" style={{ justifyContent: "flex-end" }}>
               <button className="btn" type="button" onClick={() => { setError(""); step === 0 ? onClose() : setStep(step - 1) }}>{step === 0 ? "キャンセル" : "戻る"}</button>
-              {step > 0 && step < 3 && <button className="btn primary" type="button" onClick={next} disabled={step === 1 && !source.data}>次へ</button>}
+              {step > 0 && step < 3 && <button className="btn primary" type="button" onClick={next} disabled={step === 1 && !sourceReady}>次へ</button>}
               {step === 3 && <button className="btn primary" type="button" onClick={() => void create()} disabled={busy}>{busy ? "準備しています…" : "公開する"}</button>}
             </div>
           </>

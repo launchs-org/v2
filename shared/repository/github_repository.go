@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -56,7 +57,7 @@ func (githubRepository *GitHubRepository) FindConnection(requestContext context.
 	return connection, nil
 }
 
-// SaveConnection は、接続を保存する(つなぎ直したときは、上書きする)。
+// SaveConnection は、接続を保存する(つなぎ直したときは、上書きする)。前の控えは捨てて、一覧の読み取りを依頼する。
 //
 // 引数:
 //   - requestContext: キャンセルや期限を伝える context。
@@ -69,11 +70,23 @@ func (githubRepository *GitHubRepository) SaveConnection(requestContext context.
 	if hasEmpty(connection.UserID) || len(connection.Credential) == 0 {
 		return newEmptyConditionError()
 	}
-	// 同じユーザーの行は、上書きする。
-	saveError := githubRepository.database.WithContext(requestContext).Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "user_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"login", "credential"}),
-	}).Create(connection).Error
+	// 接続と控えを、まとめて入れ替える(別のアカウントの控えを、残さない)。
+	saveError := githubRepository.database.WithContext(requestContext).Transaction(func(transaction *gorm.DB) error {
+		// 同じユーザーの行は、上書きする。
+		if upsertError := transaction.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "user_id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"login", "credential"}),
+		}).Create(connection).Error; upsertError != nil {
+			return upsertError
+		}
+		// 前の控えを捨てる。
+		if deleteError := transaction.Where("user_id = ?", connection.UserID).Delete(&model.GitHubCache{}).Error; deleteError != nil {
+			return deleteError
+		}
+		// 画面を開く前に、一覧を読んでおく。
+		requestedAt := time.Now()
+		return transaction.Create(&model.GitHubCache{UserID: connection.UserID, RequestedAt: &requestedAt}).Error
+	})
 	if saveError != nil {
 		return apperror.Wrap(apperror.KindInternal, "GitHub の接続を保存できませんでした", saveError)
 	}
@@ -94,8 +107,14 @@ func (githubRepository *GitHubRepository) DeleteConnection(requestContext contex
 	if hasEmpty(userID) {
 		return newEmptyConditionError()
 	}
-	// ユーザーの行を消す。
-	if deleteError := githubRepository.database.WithContext(requestContext).Where("user_id = ?", userID).Delete(&model.GitHubConnection{}).Error; deleteError != nil {
+	// ユーザーの行と、控えを消す。
+	if deleteError := githubRepository.database.WithContext(requestContext).Transaction(func(transaction *gorm.DB) error {
+		// 控えを消してから、接続を消す。
+		if cacheError := transaction.Where("user_id = ?", userID).Delete(&model.GitHubCache{}).Error; cacheError != nil {
+			return cacheError
+		}
+		return transaction.Where("user_id = ?", userID).Delete(&model.GitHubConnection{}).Error
+	}); deleteError != nil {
 		return apperror.Wrap(apperror.KindInternal, "GitHub の接続を削除できませんでした", deleteError)
 	}
 	// 削除できた。

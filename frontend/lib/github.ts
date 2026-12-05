@@ -3,11 +3,17 @@
 /** GitHub の接続の状態(GET /api/v1/github)。 */
 export type GitHubStatus = { available: boolean; connected: boolean; login: string }
 
+/** サーバーの控えの状態。loading の間は、GitHub から読んでいる途中。 */
+export type GitHubCacheState = { loading: boolean; fetchedAt: string | null; error: string }
+
 /** public リポジトリの一覧(GET /api/v1/github/repositories)。 */
-export type GitHubRepositories = { repositories: { fullName: string }[] }
+export type GitHubRepositories = GitHubCacheState & { repositories: { fullName: string }[] }
+
+/** 読み込み中の控えを、読み直す間隔(ミリ秒)。 */
+export const CACHE_POLL_MS = 1500
 
 /** リポジトリの構成(GET /api/v1/github/source)。ports は、Dockerfile ごとの EXPOSE のポート。 */
-export type GitHubSource = {
+export type GitHubSource = GitHubCacheState & {
   image: string
   folders: { path: string; kinds: string[] }[]
   dockerfiles: string[]

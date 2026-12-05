@@ -3,12 +3,12 @@ package controller
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/labstack/echo/v5"
 
 	"launchs/backend/src/middlewares"
 	"launchs/github/src/service"
-	"launchs/shared/github"
 )
 
 // githubNonceCookie は、許可の往復を、始めたブラウザに結び付ける Cookie の名前。
@@ -27,28 +27,35 @@ type GitHubUseCase interface {
 	Callback(requestContext context.Context, code string, state string, nonce string) error
 	// Disconnect は、接続を解除する。
 	Disconnect(requestContext context.Context, userID string) error
-	// Repositories は、リポジトリの一覧を返す。
-	Repositories(requestContext context.Context, userID string) ([]github.Repository, error)
-	// Source は、構成を返す。
-	Source(requestContext context.Context, userID string, fullName string) (service.SourceView, error)
+}
+
+// GitHubCacheUseCase は、リポジトリの控えの読み取り。
+type GitHubCacheUseCase interface {
+	// Repositories は、控えの一覧を返す。
+	Repositories(requestContext context.Context, userID string, forced bool) (service.RepositoryList, error)
+	// Source は、控えの構成を返す。
+	Source(requestContext context.Context, userID string, fullName string, forced bool) (service.CachedSource, error)
 }
 
 // GitHubController は、GitHub の接続と、リポジトリの読み取りの API。
 type GitHubController struct {
 	// useCase は、処理の本体。
 	useCase GitHubUseCase
+	// caches は、リポジトリの控え。
+	caches GitHubCacheUseCase
 }
 
 // NewGitHubController は、GitHubController を作る。
 //
 // 引数:
 //   - useCase: 処理の本体。
+//   - caches: リポジトリの控え。
 //
 // 戻り値:
 //   - 作った GitHubController。
-func NewGitHubController(useCase GitHubUseCase) *GitHubController {
+func NewGitHubController(useCase GitHubUseCase, caches GitHubCacheUseCase) *GitHubController {
 	// 処理を持たせて返す。
-	return &GitHubController{useCase: useCase}
+	return &GitHubController{useCase: useCase, caches: caches}
 }
 
 // loginUserID は、ログインした利用者の ID を返す。このコンテナの認証は、ログインの access token だけを通すので、
@@ -86,6 +93,35 @@ type githubRepositoryResponse struct {
 	FullName string `json:"fullName"`
 }
 
+// githubCacheStateResponse は、控えの状態の応答。
+type githubCacheStateResponse struct {
+	// Loading は、GitHub から読んでいる途中か。
+	Loading bool `json:"loading"`
+	// FetchedAt は、直近に読み終えた時刻。
+	FetchedAt *time.Time `json:"fetchedAt"`
+	// Error は、直近の読み取りの失敗の理由。
+	Error string `json:"error"`
+}
+
+// githubRepositoryListResponse は、一覧の応答。
+type githubRepositoryListResponse struct {
+	githubCacheStateResponse
+	// Repositories は、リポジトリ。
+	Repositories []githubRepositoryResponse `json:"repositories"`
+}
+
+// stateResponse は、控えの状態を、応答の形にする。
+//
+// 引数:
+//   - state: 状態。
+//
+// 戻り値:
+//   - 応答の形。
+func stateResponse(state service.CacheState) githubCacheStateResponse {
+	// 同じ内容を移す。
+	return githubCacheStateResponse{Loading: state.Loading, FetchedAt: state.FetchedAt, Error: state.Error}
+}
+
 // githubFolderResponse は、フォルダー 1 件の応答。
 type githubFolderResponse struct {
 	// Path は、パス。
@@ -96,6 +132,7 @@ type githubFolderResponse struct {
 
 // githubSourceResponse は、構成の応答。
 type githubSourceResponse struct {
+	githubCacheStateResponse
 	// Image は、公開先のイメージ名。
 	Image string `json:"image"`
 	// Folders は、フォルダー。
@@ -197,7 +234,7 @@ func (githubController *GitHubController) Disconnect(echoContext *echo.Context) 
 	return echoContext.JSON(http.StatusOK, struct{}{})
 }
 
-// Repositories は、GET /github/repositories のハンドラー。
+// Repositories は、GET /github/repositories?refresh= のハンドラー。
 //
 // 引数:
 //   - echoContext: Echo のリクエストの context。
@@ -210,17 +247,17 @@ func (githubController *GitHubController) Repositories(echoContext *echo.Context
 	if userError != nil {
 		return userError
 	}
-	// 一覧を取得する。
-	repositories, listError := githubController.useCase.Repositories(echoContext.Request().Context(), userID)
+	// 控えの一覧を読む。
+	list, listError := githubController.caches.Repositories(echoContext.Request().Context(), userID, echoContext.QueryParam("refresh") != "")
 	if listError != nil {
 		return listError
 	}
 	// 応答の形にする。
 	items := []githubRepositoryResponse{}
-	for _, item := range repositories {
-		items = append(items, githubRepositoryResponse{FullName: item.FullName})
+	for _, fullName := range list.Names {
+		items = append(items, githubRepositoryResponse{FullName: fullName})
 	}
-	return echoContext.JSON(http.StatusOK, map[string]any{"repositories": items})
+	return echoContext.JSON(http.StatusOK, githubRepositoryListResponse{githubCacheStateResponse: stateResponse(list.CacheState), Repositories: items})
 }
 
 // Source は、GET /github/source?repository= のハンドラー。
@@ -236,13 +273,21 @@ func (githubController *GitHubController) Source(echoContext *echo.Context) erro
 	if userError != nil {
 		return userError
 	}
-	// 構成を取得する。
-	view, sourceError := githubController.useCase.Source(echoContext.Request().Context(), userID, echoContext.QueryParam("repository"))
+	// 控えの構成を読む。
+	cached, sourceError := githubController.caches.Source(echoContext.Request().Context(), userID, echoContext.QueryParam("repository"), echoContext.QueryParam("refresh") != "")
 	if sourceError != nil {
 		return sourceError
 	}
 	// 応答の形にする。
-	response := githubSourceResponse{Image: view.Image, Folders: []githubFolderResponse{}, Dockerfiles: view.Source.Dockerfiles, Ports: view.Ports}
+	view := cached.View
+	response := githubSourceResponse{githubCacheStateResponse: stateResponse(cached.CacheState), Image: view.Image, Folders: []githubFolderResponse{}, Dockerfiles: view.Source.Dockerfiles, Ports: view.Ports}
+	// まだ読めていなくても、配列と連想配列は、空で返す。
+	if response.Dockerfiles == nil {
+		response.Dockerfiles = []string{}
+	}
+	if response.Ports == nil {
+		response.Ports = map[string]int{}
+	}
 	for _, folder := range view.Source.Folders {
 		response.Folders = append(response.Folders, githubFolderResponse{Path: folder.Path, Kinds: folder.Kinds})
 	}

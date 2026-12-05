@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -123,7 +124,8 @@ func run() error {
 	appRepository := repository.NewGitHubAppRepository(appDatabase)
 	connectionService := service.NewGitHubService(repository.NewGitHubRepository(appDatabase), cipher, githubConfig, stateKey[:])
 	appService := service.NewGitHubAppService(connectionService, appRepository, projectRepository, repository.NewQuotaRepository(appDatabase))
-	echoServer := server.New(appLogger, newAuthentication(appLogger, appConfig), controller.NewGitHubController(connectionService),
+	cacheService := service.NewGitHubCacheService(connectionService, repository.NewGitHubCacheRepository(appDatabase))
+	echoServer := server.New(appLogger, newAuthentication(appLogger, appConfig), controller.NewGitHubController(connectionService, cacheService),
 		controller.NewGitHubAppController(appService, repository.NewIngressRepository(appDatabase)))
 	// 見回りは、機能が有効なときだけ。
 	workerDone := make(chan error, 1)
@@ -154,7 +156,11 @@ func run() error {
 		}
 		go func() {
 			workerDone <- elector.Run(ctx, func(leaderContext context.Context) error {
+				// 画面からの読み取りの依頼は、アプリの見回りと並べて処理する。
+				var group sync.WaitGroup
+				group.Go(func() { cacheService.Run(leaderContext, appLogger) })
 				appRunner.Run(leaderContext)
+				group.Wait()
 				return nil
 			})
 		}()

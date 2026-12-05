@@ -17,8 +17,15 @@
 | POST | /github/authorize | 許可の画面の URL。照合の Cookie を付ける | `{url}` |
 | GET | /github/callback | 戻り先(認証ヘッダーなし)。state の署名と Cookie を確かめる | 302 `/?github=connected\|denied\|error` |
 | DELETE | /github | 解除(GitHub 側の許可も取り消す) | `{}` |
-| GET | /github/repositories | public リポジトリ(最大 100 件) | `{repositories:[{fullName}]}` |
-| GET | /github/source?repository= | 構成。`ports` は、Dockerfile の `EXPOSE` から読んだポート | `{image, folders:[{path,kinds}], dockerfiles, ports:{<Dockerfile のパス>: ポート}}` |
+| GET | /github/repositories?refresh= | public リポジトリ(最大 100 件)の控え | `{repositories:[{fullName}], loading, fetchedAt, error}` |
+| GET | /github/source?repository=&refresh= | 構成の控え。`ports` は、Dockerfile の `EXPOSE` から読んだポート。一覧の控えに無いリポジトリは 404 | `{image, folders:[{path,kinds}], dockerfiles, ports:{<Dockerfile のパス>: ポート}, loading, fetchedAt, error}` |
+
+**一覧と構成は、画面のリクエストでは GitHub を呼ばない**(`github_caches` を読むだけ)。読み取りは、見回り役(リーダー)がまとめて行う。
+
+- 控えが無いか、5 分より古いときに開くと、読み直しを依頼する(古い内容は、そのまま返す)。`refresh=1` は、前の読み取りから 10 秒たっていれば依頼する。
+- `loading` が true の間は、数秒おきに読み直す。`fetchedAt` が null なら、まだ一度も読めていない。`error` は、直近の読み取りの失敗の理由。
+- 接続(つなぎ直し)すると、控えを捨てて一覧を依頼する。解除すると、控えも消える。
+- 作成とやり直しは、書き込みがあるので、その場で GitHub を呼ぶ。
 
 ### アプリ
 
