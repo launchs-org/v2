@@ -94,6 +94,8 @@ type Settings struct {
 	BaseDomain string
 	// MaxVolumeSizeMB は、ボリューム 1 つの大きさの上限。
 	MaxVolumeSizeMB int
+	// NotifyBaseURL は、ビルドの終わりを知らせてもらう公開 URL。空なら、知らせの工程を入れない。
+	NotifyBaseURL string
 }
 
 // GitHubAppService は、GitHub のリポジトリからアプリを作り、一覧・変更・削除を行う。
@@ -144,7 +146,8 @@ func (appService *GitHubAppService) publish(requestContext context.Context, toke
 	if treeError != nil {
 		return githubError(treeError)
 	}
-	// workflow を作る。
+	// workflow を作る(ビルドの終わりを知らせる先も入れる)。
+	choice.NotifyBaseURL = appService.settings.NotifyBaseURL
 	content, renderError := github.RenderWorkflow(repository, entries, choice)
 	if renderError != nil {
 		return githubError(renderError)

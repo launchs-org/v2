@@ -5,7 +5,7 @@
 利用者の許可(OAuth App。scope `public_repo workflow`)で、public リポジトリに、ビルドして ghcr.io に push する workflow(`.github/workflows/launchs.yml`)を差し込み、ビルドを待って、起動して、公開する。共通ルールは [common.md](common.md)。実際の URL は `/api/v1/github…`。
 
 - **別のコンテナ `github/` が受け持つ**(backend ではない)。API は複数で動き、見回りは、advisory lock(鍵 7100005)を取った 1 つだけが行う。
-- **ログインした利用者だけ**(API トークンは使えない)。
+- **ログインした利用者だけ**(API トークンは使えない)。ただし `/github/hooks/build` は、GitHub Actions の OIDC token で確かめる。
 - 設定: `GITHUB_OAUTH_CLIENT_ID`、`GITHUB_OAUTH_CLIENT_SECRET`、`EXPORT_CREDENTIAL_KEY`(token の暗号化)。戻り先は `GITHUB_OAUTH_REDIRECT_URL` か `https://<LAUNCHS_HOST>/api/v1/github/callback`。欠けていると、機能は無効(操作は 503)。
 - イメージ名は `ghcr.io/<所有者>/<名前>/<リポジトリの ID>:<コミット>`。
 
@@ -71,6 +71,18 @@
 
 `steps` の名前は `checkout` / `login` / `build` / `push`。`url` は、`live` で公開しているときだけ。
 
+### ビルドの知らせ(workflow から)
+
+| Method | Path | 認証 | 応答 |
+|---|---|---|---|
+| POST | /github/hooks/build | `Authorization: Bearer <GitHub Actions の OIDC token>` | 202(本文なし)。認められなければ 401 |
+
+- 差し込む workflow は、最後の `notify` の工程(`if: always()`、`continue-on-error: true`)で呼ぶ。`permissions` に `id-token: write` を足す。**利用者のリポジトリに秘密は置かない**し、追加の OAuth scope も要らない。
+- 確かめる内容: RS256 の署名(`https://token.actions.githubusercontent.com/.well-known/jwks`)、発行者、宛先(`https://<LAUNCHS_HOST>`)、期限、`workflow_ref` が `.github/workflows/launchs.yml`。
+- 本文は読まない。`repository_id` が同じアプリの `notified_at` を書くだけ。状態の確認と入れ替えは、見回り役が行う(書き手は 1 つのまま)。アプリの有無は返さない。
+- `LAUNCHS_HOST` が無ければ、`notify` の工程は入らず、この API は全て 401。
+- この仕組みより前に作ったアプリの workflow には `notify` が無い。定期的な確認のまま動く(workflow を入れ直すと、知らせるようになる)。
+
 ### 状態と見回り
 
 | status | 内容 | 次 |
@@ -81,5 +93,6 @@
 | failed | `failedStage` が build なら、直して push すると、自動で building に戻る | |
 
 - ビルドが 5 分たっても始まらない、1 時間たっても終わらないときは、失敗にする。
+- 公開中の確認は 1 分ごと。知らせが一度でも届いたアプリは 5 分ごと(知らせが届かないときの保険)で、知らせが届けばすぐ確認する。
 - 自動の反映は、deploy に利用者の未反映の起動設定があるときは、待つ(`message` で知らせる)。
 - deploy かプロジェクトが削除されたら、記録も消える。

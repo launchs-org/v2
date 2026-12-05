@@ -19,10 +19,11 @@ import (
 //   - authentication: ログインの access token を確かめるミドルウェア。
 //   - connectionController: 接続と、リポジトリの読み取り。
 //   - appController: アプリ。
+//   - hookController: workflow からの知らせ。
 //
 // 戻り値:
 //   - 組み立てたサーバー。
-func New(appLogger *slog.Logger, authentication echo.MiddlewareFunc, connectionController *controller.GitHubController, appController *controller.GitHubAppController) *echo.Echo {
+func New(appLogger *slog.Logger, authentication echo.MiddlewareFunc, connectionController *controller.GitHubController, appController *controller.GitHubAppController, hookController *controller.GitHubHookController) *echo.Echo {
 	// backend と同じ形式のエラーを返す。
 	echoServer := echo.NewWithConfig(echo.Config{Logger: appLogger, HTTPErrorHandler: httpmiddleware.NewErrorHandler(appLogger)})
 	echoServer.Use(middleware.RequestID())
@@ -32,6 +33,8 @@ func New(appLogger *slog.Logger, authentication echo.MiddlewareFunc, connectionC
 	echoServer.GET("/healthz", func(echoContext *echo.Context) error { return echoContext.NoContent(http.StatusOK) })
 	// GitHub からの戻り先は、認証のヘッダーが無い(state の署名と Cookie で確かめる)。
 	echoServer.GET("/api/v1/github/callback", connectionController.Callback)
+	// workflow からの知らせは、GitHub Actions の OIDC token で確かめる。
+	echoServer.POST("/api/v1/github/hooks/build", hookController.Build)
 	// それ以外は、ログインした利用者だけ。
 	group := echoServer.Group("/api/v1/github", authentication)
 	group.GET("", connectionController.Status)

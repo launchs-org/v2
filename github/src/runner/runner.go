@@ -36,6 +36,8 @@ const (
 	liveInterval         = 60 * time.Second
 	failedBuildInterval  = 30 * time.Second
 	failedDeployInterval = time.Hour
+	// notifiedLiveInterval は、workflow から知らせが届くアプリの、公開中の確認の間隔(知らせが届かないときの保険)。
+	notifiedLiveInterval = 5 * time.Minute
 	errorInterval        = time.Minute
 
 	// buildStartLimit は、ビルドが始まるのを待つ時間。
@@ -250,6 +252,9 @@ func (runner *Runner) check(ctx context.Context, app model.GitHubApp) {
 		runner.forget(requestContext, app)
 		return
 	}
+	// 見回りを始めた時刻を残す。この後に届いた知らせは、次の回で拾う。
+	checkedAt := runner.now()
+	app.CheckedAt = &checkedAt
 	// 状態ごとに進める。keep が false なら、記録は消えている。
 	keep := true
 	stepError := projectError
@@ -667,6 +672,10 @@ func hasUserPending(deploy model.Deploy) bool {
 //   - 記録を残すか(deploy が消されていれば false)、一時的な失敗のエラー。
 func (runner *Runner) checkLive(requestContext context.Context, app *model.GitHubApp) (bool, error) {
 	app.NextCheckAt = runner.now().Add(liveInterval)
+	// 知らせが届くアプリは、確認をまばらにする。
+	if app.NotifiedAt != nil {
+		app.NextCheckAt = runner.now().Add(notifiedLiveInterval)
+	}
 	// deploy が消されていれば、結び付けも消す。
 	deploy, deployError := runner.dependencies.Deploys.FindForWorker(requestContext, app.DeployID)
 	if isKind(deployError, apperror.KindNotFound) {
@@ -711,11 +720,13 @@ func (runner *Runner) checkLive(requestContext context.Context, app *model.GitHu
 	}
 	// 利用者の未反映の変更があれば、待つ。
 	if hasUserPending(deploy) {
+		app.NextCheckAt = runner.now().Add(liveInterval)
 		app.Message = "新しい版があります。deploy に、まだ反映していない変更があるので、反映か破棄をすると、自動で更新します。"
 		return true, nil
 	}
 	pullable, pullError := runner.dependencies.Builds.Pullable(requestContext, app.ImageName, run.HeadSHA)
 	if pullError != nil || !pullable {
+		app.NextCheckAt = runner.now().Add(buildingInterval)
 		return true, pullError
 	}
 	changed, updateError := runner.dependencies.Updater.UpdateImage(requestContext, app.UserID, app.DeployID, app.ImageRef(run.HeadSHA))

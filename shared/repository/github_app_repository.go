@@ -133,7 +133,7 @@ func (appRepository *GitHubAppRepository) List(requestContext context.Context, u
 	return apps, nil
 }
 
-// ListDue は、見回る時刻を過ぎたアプリを、古い順に返す(全ての利用者が対象)。
+// ListDue は、見回る時刻を過ぎたアプリと、前の見回りより後に知らせが届いたアプリを返す(全ての利用者が対象)。
 //
 // 引数:
 //   - requestContext: キャンセルや期限を伝える context。
@@ -143,16 +143,16 @@ func (appRepository *GitHubAppRepository) List(requestContext context.Context, u
 // 戻り値:
 //   - 一覧。
 func (appRepository *GitHubAppRepository) ListDue(requestContext context.Context, now time.Time, limit int) ([]model.GitHubApp, error) {
-	// 次の時刻が、今より前のもの。
+	// 次の時刻が今より前か、まだ見ていない知らせがあるもの。
 	apps := []model.GitHubApp{}
-	findError := appRepository.database.WithContext(requestContext).Where("next_check_at <= ?", now).Order("next_check_at").Limit(limit).Find(&apps).Error
+	findError := appRepository.database.WithContext(requestContext).Where("next_check_at <= ? OR (notified_at IS NOT NULL AND (checked_at IS NULL OR notified_at > checked_at))", now).Order("next_check_at").Limit(limit).Find(&apps).Error
 	if findError != nil {
 		return nil, apperror.Wrap(apperror.KindInternal, "見回るアプリを取得できませんでした", findError)
 	}
 	return apps, nil
 }
 
-// Save は、アプリの状態を保存する。利用者が変える auto_update は、上書きしない。
+// Save は、アプリの状態を保存する。利用者が変える auto_update と、知らせの時刻 notified_at は、上書きしない。
 // 消されたアプリは、作り直さない。
 //
 // 引数:
@@ -168,9 +168,31 @@ func (appRepository *GitHubAppRepository) Save(requestContext context.Context, a
 	}
 	// ゼロ値も含めて、全ての列を更新する。
 	updateError := appRepository.database.WithContext(requestContext).Model(&model.GitHubApp{}).Where(&model.GitHubApp{ID: app.ID}).
-		Select("*").Omit("id", "auto_update", "created_at").Updates(app).Error
+		Select("*").Omit("id", "auto_update", "notified_at", "created_at").Updates(app).Error
 	if updateError != nil {
 		return apperror.Wrap(apperror.KindInternal, "アプリを保存できませんでした", updateError)
+	}
+	return nil
+}
+
+// Notify は、リポジトリのアプリ(利用者を問わない)に、知らせが届いた時刻を残す。無くても成功。
+//
+// 引数:
+//   - requestContext: キャンセルや期限を伝える context。
+//   - repositoryID: GitHub の中の番号。
+//   - now: 現在の時刻。
+//
+// 戻り値:
+//   - 保存できなければエラー。
+func (appRepository *GitHubAppRepository) Notify(requestContext context.Context, repositoryID int64, now time.Time) error {
+	// 0 は、Gorm が条件から外し、全ての行が対象になるので拒否する。
+	if repositoryID == 0 {
+		return newEmptyConditionError()
+	}
+	// 1 列だけを更新する(updated_at は変えない)。
+	updateError := appRepository.database.WithContext(requestContext).Model(&model.GitHubApp{}).Where(&model.GitHubApp{RepositoryID: repositoryID}).UpdateColumn("notified_at", now).Error
+	if updateError != nil {
+		return apperror.Wrap(apperror.KindInternal, "知らせを保存できませんでした", updateError)
 	}
 	return nil
 }

@@ -76,6 +76,18 @@ func loadGitHubConfig() github.Config {
 	return github.Config{ClientID: os.Getenv("GITHUB_OAUTH_CLIENT_ID"), ClientSecret: os.Getenv("GITHUB_OAUTH_CLIENT_SECRET"), RedirectURL: redirectURL}
 }
 
+// publicBaseURL は、この launchs の公開 URL を LAUNCHS_HOST から作る。
+//
+// 戻り値:
+//   - 「https://ホスト」。指定が無ければ空。
+func publicBaseURL() string {
+	// workflow からの知らせは、インターネットから届くので https だけ。
+	if host := strings.TrimSpace(os.Getenv("LAUNCHS_HOST")); host != "" {
+		return "https://" + host
+	}
+	return ""
+}
+
 // newAuthentication は、認証のミドルウェアを決める(backend と同じ。ログインの access token だけを通す)。
 //
 // 引数:
@@ -135,10 +147,11 @@ func run() error {
 	quotaRepository := repository.NewQuotaRepository(appDatabase)
 	ingressDomainRepository := repository.NewIngressDomainRepository(appDatabase)
 	appService := service.NewGitHubAppService(connectionService, appRepository, projectRepository, quotaRepository,
-		service.Settings{Planner: appPlanner, Hostnames: ingressDomainRepository, BaseDomain: appConfig.IngressBaseDomain, MaxVolumeSizeMB: appConfig.VolumeMaxSizeMB})
+		service.Settings{Planner: appPlanner, Hostnames: ingressDomainRepository, BaseDomain: appConfig.IngressBaseDomain, MaxVolumeSizeMB: appConfig.VolumeMaxSizeMB, NotifyBaseURL: publicBaseURL()})
 	cacheService := service.NewGitHubCacheService(connectionService, repository.NewGitHubCacheRepository(appDatabase))
 	echoServer := server.New(appLogger, newAuthentication(appLogger, appConfig), controller.NewGitHubController(connectionService, cacheService, appConfig.IngressBaseDomain),
-		controller.NewGitHubAppController(appService, repository.NewIngressRepository(appDatabase)))
+		controller.NewGitHubAppController(appService, repository.NewIngressRepository(appDatabase)),
+		controller.NewGitHubHookController(github.NewActionsVerifier(publicBaseURL(), ""), appRepository, appLogger))
 	// 見回りは、機能が有効なときだけ。
 	workerDone := make(chan error, 1)
 	if cipher == nil || !githubConfig.Enabled() {

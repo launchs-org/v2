@@ -113,6 +113,7 @@ curl -H "Authorization: Bearer lkt_…" https://<このサービスのホスト>
 | `GET` | `/github/repositories`、`/github/source` | public リポジトリの一覧・構成(ログインのみ) |
 | `POST / GET` | `/github/apps` | リポジトリからアプリを作る・一覧(ログインのみ) |
 | `GET / PATCH / DELETE` | `/github/apps/:appId` | 状況・自動更新の切り替え・連携の解除(`/retry` でビルドのやり直し) |
+| `POST` | `/github/hooks/build` | launchs が差し込んだ workflow からの、ビルドの知らせ(GitHub Actions の OIDC token。手で呼ぶことはありません) |
 
 ### ボリューム・ConfigMap {#storage}
 

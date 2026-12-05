@@ -92,6 +92,10 @@ type GitHubApp struct {
 	DeployedCommit string `gorm:"column:deployed_commit"`
 	// NextCheckAt は、次に見回る時刻。
 	NextCheckAt time.Time `gorm:"column:next_check_at"`
+	// NotifiedAt は、workflow から最後に知らせが届いた時刻。無ければ nil。
+	NotifiedAt *time.Time `gorm:"column:notified_at"`
+	// CheckedAt は、最後に見回りを始めた時刻。これより新しい知らせがあれば、すぐ見回る。
+	CheckedAt *time.Time `gorm:"column:checked_at"`
 	// CreatedAt は、作成日時。
 	CreatedAt time.Time `gorm:"column:created_at"`
 	// UpdatedAt は、更新日時。
