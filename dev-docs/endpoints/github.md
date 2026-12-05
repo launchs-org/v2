@@ -2,7 +2,7 @@
 
 ## GitHub からのデプロイ (/github)
 
-利用者の許可(OAuth App。scope `public_repo workflow`)で、public リポジトリに、ビルドして ghcr.io に push する workflow(`.github/workflows/launchs.yml`)を差し込み、ビルドを待って、起動して、公開する。共通ルールは [common.md](common.md)。実際の URL は `/api/v1/github…`。
+利用者の許可(OAuth App。scope `public_repo workflow`)で、public リポジトリの選んだブランチに、ビルドして ghcr.io に push する workflow(`.github/workflows/launchs.yml`)を差し込み、ビルドを待って、起動して、公開する。共通ルールは [common.md](common.md)。実際の URL は `/api/v1/github…`。
 
 - **別のコンテナ `github/` が受け持つ**(backend ではない)。API は複数で動き、見回りは、advisory lock(鍵 7100005)を取った 1 つだけが行う。
 - **ログインした利用者だけ**(API トークンは使えない)。ただし `/github/hooks/build` は、GitHub Actions の OIDC token で確かめる。
@@ -13,12 +13,12 @@
 
 | Method | Path | 内容 | 応答 |
 |---|---|---|---|
-| GET | /github | 状態。`baseDomain` は、独自の名前の後ろ | `{available, connected, login, baseDomain, permissionsUrl}` |
-| POST | /github/authorize | 許可の画面の URL。照合の Cookie を付ける | `{url}` |
+| GET | /github | 状態。`baseDomain` は、独自の名前の後ろ | `{available, connected, login, baseDomain}` |
+| POST | /github/authorize | 許可の画面の URL(`prompt=select_account` で、アカウントを毎回選ばせる)。照合の Cookie を付ける | `{url}` |
 | GET | /github/callback | 戻り先(認証ヘッダーなし)。state の署名と Cookie を確かめる | 302 `/?github=connected\|denied\|error` |
-| DELETE | /github | 解除(GitHub 側の許可 = grant も取り消す。同じ GitHub アカウントでつないだ他の利用者の token も無効になる)。画面の「権限を付け直す」は、これと `authorize` を続けて呼ぶ | `{}` |
+| DELETE | /github | 解除(GitHub 側の許可 = grant も取り消す。同じ GitHub アカウントでつないだ他の利用者の token も無効になる)。画面の「許可を変える(ログインし直す)」は、これと `authorize` を続けて呼ぶ | `{}` |
 | GET | /github/repositories?refresh= | 本人と、所属する organization の、書き込める public リポジトリ(最大 300 件。アーカイブは除く)の控え | `{repositories:[{fullName}], loading, fetchedAt, error}` |
-| GET | /github/source?repository=&refresh= | 構成の控え。`ports` は、Dockerfile の `EXPOSE` から読んだポート。一覧の控えに無いリポジトリは 404 | `{image, folders:[{path,kinds}], dockerfiles, ports:{<Dockerfile のパス>: ポート}, loading, fetchedAt, error}` |
+| GET | /github/source?repository=&branch=&refresh= | 構成の控え。`branch` を省くと既定のブランチ。`ports` は、Dockerfile の `EXPOSE` から読んだポート。一覧の控えに無いリポジトリと、既定のブランチの控えの `branches` に無いブランチは 404 | `{image, branch, defaultBranch, branches, folders:[{path,kinds}], dockerfiles, ports:{<Dockerfile のパス>: ポート}, loading, fetchedAt, error}` |
 
 **一覧と構成は、画面のリクエストでは GitHub を呼ばない**(`github_caches` を読むだけ)。読み取りは、見回り役(リーダー)がまとめて行う。
 
@@ -26,6 +26,7 @@
 - `loading` が true の間は、数秒おきに読み直す。`fetchedAt` が null なら、まだ一度も読めていない。`error` は、直近の読み取りの失敗の理由。
 - 接続(つなぎ直し)すると、控えを捨てて一覧を依頼する。解除すると、控えも消える。
 - 作成とやり直しは、書き込みがあるので、その場で GitHub を呼ぶ。
+- ブランチごとの控えは、`github_caches.repository` が `<所有者>/<名前>@<ブランチ>`。ブランチの一覧は最大 300 件。
 
 ### アプリ
 
@@ -41,9 +42,10 @@
 作成の本文:
 
 ```json
-{"projectId": "prj-…", "repository": "owner/name", "method": "dockerfile", "context": ".", "dockerfile": "Dockerfile", "spec": "small", "port": 8080, "autoUpdate": true}
+{"projectId": "prj-…", "repository": "owner/name", "branch": "main", "method": "dockerfile", "context": ".", "dockerfile": "Dockerfile", "spec": "small", "port": 8080, "autoUpdate": true}
 ```
 
+- `branch` は、省略すると既定のブランチ。無ければ 404。workflow はそのブランチにコミットし(`branches` の指定もそのブランチ)、実行の確認もそのブランチだけを見る。`* ? [ ] ! +` や引用符などを含む名前は 400。
 - `method` は `dockerfile` か `railpack`(`railpack` は `dockerfile` が空)。`spec` は `small` / `medium` / `large`。`port` は、0 なら公開しない(deploy だけを作る)。`autoUpdate` は、省略すると true。
 - クォータは、作る部品の全体(データベースと保存先を含む)を、ビルドの前に確かめる(超えるなら 409)。起動の直前にも、もう一度確かめる。
 
@@ -64,7 +66,7 @@
 アプリの応答:
 
 ```json
-{"appId": "ghapp-…", "projectId": "prj-…", "repository": "owner/name", "status": "building", "failedStage": "", "message": "",
+{"appId": "ghapp-…", "projectId": "prj-…", "repository": "owner/name", "branch": "main", "status": "building", "failedStage": "", "message": "",
  "autoUpdate": true, "buildStatus": "running", "buildUrl": "https://github.com/…", "steps": [{"name": "build", "status": "in_progress", "conclusion": ""}],
  "deployId": "", "ingressId": "", "url": "", "commit": "", "spec": "small", "port": 8080, "createdAt": "…"}
 ```

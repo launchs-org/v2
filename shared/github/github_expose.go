@@ -29,7 +29,12 @@ func (client *Client) FileContent(requestContext context.Context, token string, 
 	var result struct {
 		Content string `json:"content"`
 	}
-	callError := client.call(requestContext, http.MethodGet, "/repos/"+repository.FullName+"/contents/"+strings.Join(parts, "/"), token, nil, &result)
+	endpoint := "/repos/" + repository.FullName + "/contents/" + strings.Join(parts, "/")
+	// ブランチの指定があれば、そのブランチの内容を読む。
+	if repository.Branch != "" {
+		endpoint += "?ref=" + url.QueryEscape(repository.Branch)
+	}
+	callError := client.call(requestContext, http.MethodGet, endpoint, token, nil, &result)
 	if callError != nil {
 		return "", callError
 	}

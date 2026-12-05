@@ -40,8 +40,6 @@ type GitHubStatus struct {
 	Connected bool
 	// Login は、GitHub のアカウント名。
 	Login string
-	// PermissionsURL は、organization の許可を与える GitHub の画面。
-	PermissionsURL string
 }
 
 // GitHubService は、GitHub の接続と、リポジトリの読み取りを行う。
@@ -125,7 +123,7 @@ func (githubService *GitHubService) Status(requestContext context.Context, userI
 		return GitHubStatus{}, findError
 	}
 	// つないでいる。
-	return GitHubStatus{Available: true, Connected: true, Login: connection.Login, PermissionsURL: githubService.client.PermissionsURL()}, nil
+	return GitHubStatus{Available: true, Connected: true, Login: connection.Login}, nil
 }
 
 // Authorize は、許可の画面の URL と、ブラウザに持たせる照合の値を作る。
@@ -336,6 +334,12 @@ type SourceView struct {
 	Image string
 	// Ports は、Dockerfile のパスごとの、EXPOSE のポート(分かるものだけ)。
 	Ports map[string]int
+	// Branch は、中身を読んだブランチ。
+	Branch string
+	// DefaultBranch は、既定のブランチ。
+	DefaultBranch string
+	// Branches は、選べるブランチ。
+	Branches []string
 }
 
 // Source は、リポジトリの構成を返す。
@@ -344,21 +348,32 @@ type SourceView struct {
 //   - requestContext: キャンセルや期限を伝える context。
 //   - userID: ユーザー ID。
 //   - fullName: 「所有者/名前」。
+//   - branch: 読むブランチ。空なら既定のブランチ。
 //
 // 戻り値:
 //   - 構成。
-func (githubService *GitHubService) Source(requestContext context.Context, userID string, fullName string) (SourceView, error) {
+func (githubService *GitHubService) Source(requestContext context.Context, userID string, fullName string, branch string) (SourceView, error) {
 	// 対象を確かめる。
 	token, repository, findError := githubService.repository(requestContext, userID, fullName)
 	if findError != nil {
 		return SourceView{}, findError
 	}
+	// 選べるブランチを取得する。
+	branches, branchesError := githubService.client.Branches(requestContext, token, repository)
+	if branchesError != nil {
+		return SourceView{}, githubError(branchesError)
+	}
+	// 指定のブランチを対象にする(一覧に無いものは、読まない)。
+	if branch != "" && !slices.Contains(branches, branch) {
+		return SourceView{}, apperror.New(apperror.KindNotFound, "対象のブランチがありません(読み直してください)")
+	}
+	repository.Branch = branch
 	// 構成を取得する。
 	entries, _, treeError := githubService.client.Tree(requestContext, token, repository)
 	if treeError != nil {
 		return SourceView{}, githubError(treeError)
 	}
-	view := SourceView{Source: github.AnalyzeSource(entries), Image: repository.ImageName(), Ports: map[string]int{}}
+	view := SourceView{Source: github.AnalyzeSource(entries), Image: repository.ImageName(), Ports: map[string]int{}, Branch: repository.TargetBranch(), DefaultBranch: repository.DefaultBranch, Branches: branches}
 	// ポートは、推測の手がかりなので、読めなくても、失敗にしない。
 	for index, dockerfile := range view.Source.Dockerfiles {
 		if index >= maxExposedLookups {

@@ -42,6 +42,8 @@ type GitHubApp struct {
 	ProjectID string `gorm:"column:project_id"`
 	// Repository は、「所有者/名前」。
 	Repository string `gorm:"column:repository"`
+	// Branch は、ビルドするブランチ。空は、ブランチを選べるようになる前に作ったもの(既定のブランチ)。
+	Branch string `gorm:"column:branch"`
 	// RepositoryID は、GitHub の中の番号。
 	RepositoryID int64 `gorm:"column:repository_id"`
 	// ImageName は、公開先のイメージ名(タグを除く)。

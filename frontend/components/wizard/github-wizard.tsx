@@ -7,6 +7,7 @@ import { KindIcon } from "@/components/kind-icon"
 import { GitHubProgress } from "@/components/github/github-progress"
 import { WorkflowNotice } from "@/components/github/workflow-notice"
 import { GitHubPermissions } from "@/components/github/github-permissions"
+import { Loading } from "@/components/loading"
 import { CACHE_POLL_MS, DATABASE_CHOICES, messageOf, rememberWizard, type GitHubApp, type GitHubRepositories, type GitHubSource, type GitHubStatus } from "@/lib/github"
 import { SPEC_CHOICES, validatePort } from "@/lib/wizard"
 import { EnvEditor } from "@/components/env-editor"
@@ -75,6 +76,10 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
   const [step, setStep] = useState(0)
   const [repository, setRepository] = useState("")
   const [search, setSearch] = useState("")
+  // 絞り込む持ち主(自分か organization)。空は、全て。
+  const [owner, setOwner] = useState("")
+  // ビルドするブランチ。空は、既定のブランチ。
+  const [branch, setBranch] = useState("")
   // 空の値は、「推測したものを使う」。
   const [method, setMethod] = useState<"" | "dockerfile" | "railpack">("")
   const [dockerfile, setDockerfile] = useState("")
@@ -102,7 +107,15 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
   const connected = status.data?.connected === true
   // 一覧と中身は、サーバーの控えを読む。読み込み中の間だけ、読み直す。
   const repositories = useSWR<GitHubRepositories>(connected ? "/api/v1/github/repositories" : null, authenticatedFetcher, { revalidateOnFocus: false, refreshInterval: (latest) => (latest?.loading ? CACHE_POLL_MS : 0) })
-  const source = useSWR<GitHubSource>(repository ? `/api/v1/github/source?repository=${encodeURIComponent(repository)}` : null, authenticatedFetcher, { revalidateOnFocus: false, refreshInterval: (latest) => (latest?.loading ? CACHE_POLL_MS : 0) })
+  const sourcePath = repository ? `/api/v1/github/source?repository=${encodeURIComponent(repository)}` : null
+  // 既定のブランチの中身(選べるブランチの一覧も、ここから読む)。
+  const baseSource = useSWR<GitHubSource>(sourcePath, authenticatedFetcher, { revalidateOnFocus: false, refreshInterval: (latest) => (latest?.loading ? CACHE_POLL_MS : 0) })
+  // ほかのブランチを選んだときだけ、そのブランチの中身を読む。
+  const branchSource = useSWR<GitHubSource>(sourcePath && branch ? `${sourcePath}&branch=${encodeURIComponent(branch)}` : null, authenticatedFetcher, { revalidateOnFocus: false, refreshInterval: (latest) => (latest?.loading ? CACHE_POLL_MS : 0) })
+  const source = branch ? branchSource : baseSource
+  const branches = baseSource.data?.branches ?? []
+  const defaultBranch = baseSource.data?.defaultBranch ?? ""
+  const selectedBranch = branch || defaultBranch
   // 一度でも読めた中身があるか(読み直し中は、前の内容を使う)。
   const sourceReady = Boolean(source.data?.fetchedAt) && !source.data?.error
   const { data: quota } = useSWR<QuotaResponse>("/api/v1/quota", authenticatedFetcher, { revalidateOnFocus: false })
@@ -162,6 +175,30 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
     }
   }
 
+  /** ブランチの一覧を、GitHub から読み直すように依頼する。 */
+  async function refreshBranches() {
+    setError("")
+    try {
+      await baseSource.mutate(api.get<GitHubSource>(`${sourcePath}&refresh=1`), { revalidate: false })
+    } catch (caught) {
+      setError(messageOf(caught, "更新できませんでした"))
+    }
+  }
+
+  /**
+   * ビルドするブランチを変える(中身が違うので、ビルドの選択は、やり直す)。
+   *
+   * @param name ブランチ名。
+   */
+  function chooseBranch(name: string) {
+    setError("")
+    setBranch(name === defaultBranch ? "" : name)
+    setMethod("")
+    setDockerfile("")
+    setFolder("")
+    setPortText("")
+  }
+
   /**
    * リポジトリを選んで、次へ進む(中身の選択は、やり直す)。
    *
@@ -175,6 +212,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
       return
     }
     setRepository(fullName)
+    setBranch("")
     setMethod("")
     setDockerfile("")
     setFolder("")
@@ -221,7 +259,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
     setError("")
     try {
       const app = await api.post<GitHubApp>("/api/v1/github/apps", {
-        projectId: project.projectId, repository, method: selectedMethod, context: selectedFolder,
+        projectId: project.projectId, repository, branch, method: selectedMethod, context: selectedFolder,
         dockerfile: selectedMethod === "dockerfile" ? selectedDockerfile : "", spec, port: expose ? Number(port) : 0, autoUpdate,
         subdomain: expose ? subdomain.trim() : "",
         database, databaseStorageMB: database && databaseStorage ? Number(databaseStorage) : 0,
@@ -236,7 +274,12 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
     }
   }
 
-  const visible = (repositories.data?.repositories ?? []).filter((item) => item.fullName.toLowerCase().includes(search.trim().toLowerCase()))
+  const allRepositories = repositories.data?.repositories ?? []
+  // 持ち主(「所有者/名前」の前半)の一覧。
+  const owners = [...new Set(allRepositories.map((item) => item.fullName.split("/")[0]))].sort((first, second) => first.localeCompare(second))
+  const visible = allRepositories.filter((item) => (!owner || item.fullName.split("/")[0] === owner) && item.fullName.toLowerCase().includes(search.trim().toLowerCase()))
+  // 一覧を、まだ一度も読めていないか。
+  const listLoading = !repositories.error && (!repositories.data || (!repositories.data.fetchedAt && repositories.data.loading))
   const alert = (text: string) => <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>{text}</div>
 
   return (
@@ -267,7 +310,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
               {/* 2 ページ目から: 選んだリポジトリと、選び直し。 */}
               {step !== STEP.repository && (
                 <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-                  <span className="mono grow" style={{ wordBreak: "break-all" }}>{repository}</span>
+                  <span className="mono grow" style={{ wordBreak: "break-all" }}>{repository}{selectedBranch && <span className="mut">({selectedBranch})</span>}</span>
                   <button className="btn sm" type="button" disabled={busy} onClick={() => { setError(""); setStep(STEP.repository) }}>リポジトリを選び直す</button>
                 </div>
               )}
@@ -275,31 +318,47 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
               {step === STEP.repository && (
                 <>
                   {status.error && alert(messageOf(status.error, "GitHub の状態を取得できませんでした"))}
-                  {!status.data && !status.error && <div className="mut">読み込んでいます…</div>}
+                  {!status.data && !status.error && <Loading text="GitHub の状態を確かめています…" />}
                   {status.data && !status.data.available && <div className="mut">このサーバーでは、GitHub は設定されていません。管理者にお問い合わせください。</div>}
+                  {/* 接続中は、いちばん上に、アカウントと、許可を変えるボタンを出す。 */}
+                  {connected && (
+                    <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+                      <span className="badge b-ok"><i />接続中</span>
+                      <span className="mono grow">{status.data?.login}</span>
+                      <GitHubPermissions beforeRedirect={() => rememberWizard(project.projectId)} onChanged={() => void status.mutate()} />
+                    </div>
+                  )}
                   {/* つなぐ前と、選ぶ前に、コミットされることを知らせる。 */}
                   {status.data?.available && <WorkflowNotice />}
                   {status.data?.available && !connected && (
                     <>
                       <div className="mut">GitHub の許可をすると、公開リポジトリを選ぶだけで、アプリを公開できます。許可の画面のあと、ここに戻ります。</div>
-                      <div><button className="btn primary" type="button" disabled={busy} onClick={() => void connect()}>GitHub で許可する</button></div>
+                      <div><button className="btn primary" type="button" disabled={busy} onClick={() => void connect()}>{busy && <span className="spinner" aria-hidden="true" />}GitHub で許可する</button></div>
                     </>
                   )}
                   {connected && (
                     <>
-                      <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "nowrap" }}>
+                      <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+                        <label className="lbl">持ち主(organization)
+                          <select className="inp mono" value={owner} onChange={(event) => setOwner(event.target.value)}>
+                            <option value="">すべて</option>
+                            {owners.map((name) => <option key={name} value={name}>{name}</option>)}
+                          </select>
+                        </label>
                         <label className="lbl grow">リポジトリを探す<input className="inp" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="名前の一部" autoFocus /></label>
-                        <button className="btn" type="button" disabled={repositories.data?.loading} onClick={() => void refresh()}>{repositories.data?.loading ? "読み込み中…" : "更新"}</button>
+                        <button className="btn" type="button" disabled={repositories.data?.loading} onClick={() => void refresh()}>
+                          {repositories.data?.loading && <span className="spinner" aria-hidden="true" />}
+                          {repositories.data?.loading ? "読み込み中…" : "更新"}
+                        </button>
                       </div>
                       {repositories.error && alert(messageOf(repositories.error, "リポジトリを取得できませんでした"))}
                       {repositories.data?.error && !repositories.data.loading && alert(repositories.data.error)}
-                      {(!repositories.data || (!repositories.data.fetchedAt && repositories.data.loading)) && !repositories.error && <div className="mut">読み込んでいます…</div>}
+                      {listLoading && <Loading text="GitHub からリポジトリを読み込んでいます…" />}
                       <div className="col" style={{ gap: 6, maxHeight: 240, overflow: "auto" }}>
                         {visible.map((item) => <button key={item.fullName} type="button" className={`opt ${repository === item.fullName ? "on" : ""}`} onClick={() => choose(item.fullName)}><span className="mono">{item.fullName}</span></button>)}
                       </div>
                       {repositories.data?.fetchedAt && !visible.length && <div className="mut">当てはまる公開リポジトリがありません。</div>}
-                      <div className="faint" style={{ fontSize: 12.5 }}>{status.data?.login} さんと、所属する organization の、書き込める公開リポジトリが出ます。出てこないときは、許可を確かめて「更新」を押してください。</div>
-                      <GitHubPermissions permissionsUrl={status.data?.permissionsUrl ?? ""} beforeRedirect={() => rememberWizard(project.projectId)} onChanged={() => void status.mutate()} />
+                      <div className="faint" style={{ fontSize: 12.5 }}>書き込める公開リポジトリが出ます。organization が出てこないときは、「許可を変える」を押して、GitHub の画面でその organization の「Grant」を押してください。</div>
                     </>
                   )}
                 </>
@@ -309,9 +368,22 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
               {step === STEP.build && (
                 <>
                   <div><h3 className="h2">ビルドの方法</h3><div className="mut" style={{ fontSize: 13 }}>中身から推測しました。よければ、そのまま次へ。</div></div>
+                  {branches.length > 0 && (
+                    <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "nowrap" }}>
+                      <label className="lbl grow">ビルドするブランチ
+                        <select className="inp mono" value={selectedBranch} onChange={(event) => chooseBranch(event.target.value)}>
+                          {branches.map((name) => <option key={name} value={name}>{name === defaultBranch ? `${name}(既定)` : name}</option>)}
+                        </select>
+                      </label>
+                      <button className="btn" type="button" disabled={baseSource.data?.loading} onClick={() => void refreshBranches()}>
+                        {baseSource.data?.loading && <span className="spinner" aria-hidden="true" />}
+                        読み直す
+                      </button>
+                    </div>
+                  )}
                   {source.error && alert(messageOf(source.error, "中身を読めませんでした"))}
                   {source.data?.error && !source.data.loading && alert(source.data.error)}
-                  {!sourceReady && !source.error && (!source.data || source.data.loading) && <div className="mut">中身を調べています…</div>}
+                  {!sourceReady && !source.error && (!source.data || source.data.loading) && <Loading text="中身を調べています…" />}
                   {source.data && sourceReady && (
                     <>
                       <div className="card pad">{selectedMethod === "dockerfile" ? <>見つけた <span className="mono">{selectedDockerfile}</span> を使って、ビルドします。</> : <>フォルダー <span className="mono">{selectedFolder === "." ? "(直下)" : selectedFolder}</span> の言語を自動で判定して、ビルドします。</>}</div>
@@ -345,7 +417,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                   )}
                   <label className="opt" style={{ cursor: "pointer", minHeight: 56 }}>
                     <input type="checkbox" checked={autoUpdate} onChange={(event) => setAutoUpdate(event.target.checked)} style={{ width: 18, height: 18 }} />
-                    <span className="grow"><b>push したら、自動で更新する</b></span>
+                    <span className="grow"><b>{selectedBranch ? `${selectedBranch} に ` : ""}push したら、自動で更新する</b></span>
                   </label>
                 </>
               )}
@@ -431,6 +503,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                 <>
                   <dl className="kv card pad" style={{ margin: 0 }}>
                     <div><dt>リポジトリ</dt><dd className="mono">{repository}</dd></div>
+                    <div><dt>ブランチ</dt><dd className="mono">{selectedBranch}</dd></div>
                     <div><dt>ビルド</dt><dd>{selectedMethod === "dockerfile" ? selectedDockerfile : "自動で判定"}</dd></div>
                     <div><dt>公開</dt><dd>{expose ? `する(ポート ${port})` : "しない"}</dd></div>
                     <div><dt>大きさ</dt><dd>{spec}</dd></div>
@@ -444,7 +517,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                   <div className="card pad" style={{ fontSize: 13 }}>
                     「公開する」を押すと、次のことが起きます。
                     <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-                      <li>リポジトリに、<span className="mono">.github/workflows/launchs.yml</span> を追加するコミットが 1 つ増えます。</li>
+                      <li><span className="mono">{selectedBranch}</span> ブランチに、<span className="mono">.github/workflows/launchs.yml</span> を追加するコミットが 1 つ増えます。</li>
                       <li>ビルドしたイメージは、<b>誰でも取得できる状態</b>で公開されます。秘密の値は、コードに含めないでください。</li>
                     </ul>
                   </div>
@@ -458,7 +531,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
               <a className="lnk" style={{ marginRight: "auto", display: "inline-flex", alignItems: "center" }} href={docsUrl("github-why", STEP_ANCHORS[step])} target="_blank" rel="noopener noreferrer">なんで?(このページの説明)</a>
               <button className="btn" type="button" onClick={() => { setError(""); step === 0 ? onClose() : setStep(step - 1) }}>{step === 0 ? "キャンセル" : "戻る"}</button>
               {step > 0 && step < LAST_STEP && <button className="btn primary" type="button" onClick={next} disabled={step === STEP.build && !sourceReady}>次へ</button>}
-              {step === LAST_STEP && <button className="btn primary" type="button" onClick={() => void create()} disabled={busy}>{busy ? "準備しています…" : "公開する"}</button>}
+              {step === LAST_STEP && <button className="btn primary" type="button" onClick={() => void create()} disabled={busy}>{busy && <span className="spinner" aria-hidden="true" />}{busy ? "準備しています…" : "公開する"}</button>}
             </div>
           </>
         )}

@@ -41,6 +41,7 @@ export function DeployGitHubCard({ projectId, deployId, refreshInterval }: { pro
         <span className={`badge ${appBadge(app).tone}`}><i />{appBadge(app).label}</span>
       </div>
       <a className="lnk mono" style={{ wordBreak: "break-all" }} href={`https://github.com/${app.repository}`} target="_blank" rel="noreferrer">{app.repository}</a>
+      {app.branch && <div className="faint" style={{ fontSize: 12.5 }}>ブランチ: <span className="mono">{app.branch}</span></div>}
       {app.commit && <div className="faint" style={{ fontSize: 12.5 }}>反映中の版: <span className="mono">{app.commit.slice(0, 7)}</span></div>}
       {app.message && <div className="badge b-warn" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>{app.message}</div>}
       <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={app.autoUpdate} onChange={(event) => void act(() => api.patch(path, { autoUpdate: event.target.checked }))} />push したら、自動で更新する</label>

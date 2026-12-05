@@ -7,6 +7,7 @@ import { messageOf, rememberedWizard, type GitHubStatus } from "@/lib/github"
 import { ToastNotice } from "@/components/ui-kit"
 import { WorkflowNotice } from "@/components/github/workflow-notice"
 import { GitHubPermissions } from "@/components/github/github-permissions"
+import { Loading } from "@/components/loading"
 
 /** GitHub の許可のあとに、画面へ戻ってきたときの結果(URL の ?github=…)。 */
 const RETURN_MESSAGE: Record<string, { message: string; type: "success" | "error" }> = {
@@ -67,16 +68,18 @@ export function GitHubSection() {
       </div>
       {data?.available && <WorkflowNotice />}
       {error && !data && <div className="mut">状態を取得できませんでした。</div>}
+      {!data && !error && <Loading text="読み込んでいます…" />}
       {data && !data.available && <div className="faint" style={{ fontSize: 12.5 }}>このサーバーでは、GitHub は設定されていません。</div>}
-      {data?.available && !data.connected && <div><button className="btn primary" type="button" disabled={busy} onClick={() => void connect()}>GitHub で許可する</button></div>}
+      {data?.available && !data.connected && <div><button className="btn primary" type="button" disabled={busy} onClick={() => void connect()}>{busy && <span className="spinner" aria-hidden="true" />}GitHub で許可する</button></div>}
       {data?.connected && (
         <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
           <span className="badge b-ok"><i />接続中</span>
           <span className="mono grow">{data.login}</span>
+          <GitHubPermissions onChanged={() => void mutate()} />
           <button className="btn danger" type="button" disabled={busy} onClick={() => void disconnect()}>解除する</button>
         </div>
       )}
-      {data?.connected && <GitHubPermissions permissionsUrl={data.permissionsUrl} onChanged={() => void mutate()} />}
+      {data?.connected && <div className="faint" style={{ fontSize: 12.5 }}>organization のリポジトリを使うには、「許可を変える」を押して、GitHub の画面でその organization の「Grant」を押します。</div>}
       {toast && <ToastNotice message={toast.message} type={toast.type} onDismiss={() => setToast(null)} />}
     </div>
   )

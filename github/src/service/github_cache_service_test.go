@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,11 +26,27 @@ func TestGitHubCache(testingContext *testing.T) {
 	database := testdatabase.New(testingContext)
 	// 偽の GitHub は、呼ばれた回数を数える。
 	var calls atomic.Int32
+	// 構成の読み取りを、途中から成功させる。
+	var sourceReadable atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls.Add(1)
 		switch request.URL.Path {
 		case "/user/repos":
 			io.WriteString(writer, `[{"id":1,"full_name":"someone/my-app","default_branch":"main"}]`)
+		case "/repos/someone/my-app/branches":
+			// 構成の読み取りが成功するのは、有効にしたあとだけ。
+			if !sourceReadable.Load() {
+				writer.WriteHeader(http.StatusNotFound)
+				return
+			}
+			io.WriteString(writer, `[{"name":"main"},{"name":"feature/new"}]`)
+		case "/repos/someone/my-app/git/trees/main", "/repos/someone/my-app/git/trees/feature/new":
+			// ブランチごとに、違う中身を返す。
+			name := "main-folder"
+			if strings.HasSuffix(request.URL.Path, "feature/new") {
+				name = "new-folder"
+			}
+			io.WriteString(writer, `{"tree":[{"path":"`+name+`","type":"tree"},{"path":"`+name+`/go.mod","type":"blob"}]}`)
 		default:
 			writer.WriteHeader(http.StatusNotFound)
 		}
@@ -98,16 +116,40 @@ func TestGitHubCache(testingContext *testing.T) {
 		testingContext.Fatalf("回数が違います: %d", calls.Load())
 	}
 	// 一覧に無いリポジトリは、依頼できない。
-	if _, sourceError := cacheService.Source(ctx, "user-a", "other/repo", false); sourceError == nil {
+	if _, sourceError := cacheService.Source(ctx, "user-a", "other/repo", "", false); sourceError == nil {
 		testingContext.Fatal("一覧に無いリポジトリを受け付けました")
 	}
 	// 読み取りに失敗したら、理由を残す。
-	if _, sourceError := cacheService.Source(ctx, "user-a", "someone/my-app", false); sourceError != nil {
+	if _, sourceError := cacheService.Source(ctx, "user-a", "someone/my-app", "", false); sourceError != nil {
 		testingContext.Fatal(sourceError)
 	}
 	sync()
-	if failed, sourceError := cacheService.Source(ctx, "user-a", "someone/my-app", false); sourceError != nil || failed.Loading || failed.Error == "" {
+	if failed, sourceError := cacheService.Source(ctx, "user-a", "someone/my-app", "", false); sourceError != nil || failed.Loading || failed.Error == "" {
 		testingContext.Fatalf("失敗の理由がありません: %+v %v", failed, sourceError)
+	}
+	// 既定のブランチを読めるようになると、選べるブランチが分かる。
+	sourceReadable.Store(true)
+	clock = clock.Add(11 * time.Second)
+	if _, sourceError := cacheService.Source(ctx, "user-a", "someone/my-app", "", true); sourceError != nil {
+		testingContext.Fatal(sourceError)
+	}
+	sync()
+	base, baseError := cacheService.Source(ctx, "user-a", "someone/my-app", "", false)
+	if baseError != nil || base.View.Branch != "main" || base.View.DefaultBranch != "main" || len(base.View.Branches) != 2 {
+		testingContext.Fatalf("ブランチがありません: %+v %v", base, baseError)
+	}
+	// 知らないブランチは、依頼できない。
+	if _, unknownError := cacheService.Source(ctx, "user-a", "someone/my-app", "nothing", false); unknownError == nil {
+		testingContext.Fatal("知らないブランチを受け付けました")
+	}
+	// 選んだブランチは、別の控えとして、そのブランチの中身を読む。
+	if _, sourceError := cacheService.Source(ctx, "user-a", "someone/my-app", "feature/new", false); sourceError != nil {
+		testingContext.Fatal(sourceError)
+	}
+	sync()
+	other, otherError := cacheService.Source(ctx, "user-a", "someone/my-app", "feature/new", false)
+	if otherError != nil || other.View.Branch != "feature/new" || !slices.ContainsFunc(other.View.Source.Folders, func(folder github.Folder) bool { return folder.Path == "new-folder" }) {
+		testingContext.Fatalf("ブランチの中身が違います: %+v %v", other, otherError)
 	}
 	// つなぎ直すと、前の控えは消えて、一覧を依頼し直す。
 	if saveError := connections.SaveConnection(ctx, &connection); saveError != nil {

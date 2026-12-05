@@ -58,6 +58,8 @@ type CreateAppInput struct {
 	ProjectID string
 	// Repository は、「所有者/名前」。
 	Repository string
+	// Branch は、ビルドするブランチ。空なら既定のブランチ。
+	Branch string
 	// Choice は、ビルドの方法。
 	Choice github.BuildChoice
 	// Spec は、deploy の大きさ。
@@ -215,6 +217,17 @@ func (appService *GitHubAppService) Create(requestContext context.Context, userI
 	if findError != nil {
 		return model.GitHubApp{}, findError
 	}
+	// ビルドするブランチを決める。指定があれば、あることを確かめる。
+	if input.Branch != "" {
+		if branchError := appService.connections.client.HasBranch(requestContext, token, repository, input.Branch); errors.Is(branchError, github.ErrNotFound) {
+			return model.GitHubApp{}, apperror.New(apperror.KindNotFound, "対象のブランチがありません")
+		} else if branchError != nil {
+			return model.GitHubApp{}, githubError(branchError)
+		}
+		repository.Branch = input.Branch
+	}
+	// 後で既定のブランチが変わっても、同じブランチを見られるように、名前を決めて保存する。
+	repository.Branch = repository.TargetBranch()
 	// 失敗したままの記録は、作り直せる。
 	existing, existingError := appService.apps.FindByRepository(requestContext, userID, repository.ID)
 	if existingError == nil && existing.Status == model.GitHubAppStatusFailed {
@@ -224,7 +237,7 @@ func (appService *GitHubAppService) Create(requestContext context.Context, userI
 	}
 	// 先に記録を作る(同じリポジトリの、二重の作成を止める)。
 	now := appService.connections.now()
-	app := model.GitHubApp{ID: model.GitHubAppIDPrefix + uuid.NewString(), UserID: userID, ProjectID: project.ID, Repository: repository.FullName, RepositoryID: repository.ID,
+	app := model.GitHubApp{ID: model.GitHubAppIDPrefix + uuid.NewString(), UserID: userID, ProjectID: project.ID, Repository: repository.FullName, Branch: repository.Branch, RepositoryID: repository.ID,
 		ImageName: repository.ImageName(), Method: string(input.Choice.Method), Context: input.Choice.Context, Dockerfile: input.Choice.Dockerfile, Spec: input.Spec, Port: input.Port,
 		AutoUpdate: input.AutoUpdate, Options: datatypes.JSON(encodedOptions), Subdomain: subdomain, BuildSteps: datatypes.JSON("[]"), NextCheckAt: now.Add(buildStartDelay)}
 	app.StartBuild(now)
@@ -294,6 +307,8 @@ func (appService *GitHubAppService) Retry(requestContext context.Context, userID
 	if repositoryError != nil {
 		return model.GitHubApp{}, repositoryError
 	}
+	// 作ったときと同じブランチに入れる。
+	repository.Branch = app.Branch
 	now := appService.connections.now()
 	if publishError := appService.publish(requestContext, token, repository, github.BuildChoice{Method: github.BuildMethod(app.Method), Context: app.Context, Dockerfile: app.Dockerfile}); publishError != nil {
 		return model.GitHubApp{}, publishError

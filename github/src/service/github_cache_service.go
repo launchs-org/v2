@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +21,8 @@ const (
 	cacheSyncBatch = 5
 	// cacheSyncTimeout は、1 つの依頼にかける時間の上限。
 	cacheSyncTimeout = 30 * time.Second
+	// branchSeparator は、控えの名前で、リポジトリとブランチを区切る文字(リポジトリの名前には使えない)。
+	branchSeparator = "@"
 )
 
 // CacheStore は、控えの保存先。
@@ -158,11 +161,13 @@ func (cacheService *GitHubCacheService) Repositories(requestContext context.Cont
 //   - requestContext: キャンセルや期限を伝える context。
 //   - userID: ユーザー ID。
 //   - repositoryName: 「所有者/名前」。
+//   - branch: ブランチ。空なら既定のブランチ。
 //   - forced: 利用者が「更新」を押したか。
 //
 // 戻り値:
-//   - 中身と状態。一覧の控えに無いリポジトリは not_found(依頼の行を、好きな名前で増やせないように)。
-func (cacheService *GitHubCacheService) Source(requestContext context.Context, userID string, repositoryName string, forced bool) (CachedSource, error) {
+//   - 中身と状態。一覧の控えに無いリポジトリと、既定のブランチの控えに無いブランチは not_found
+//     (依頼の行を、好きな名前で増やせないように)。
+func (cacheService *GitHubCacheService) Source(requestContext context.Context, userID string, repositoryName string, branch string, forced bool) (CachedSource, error) {
 	// 一覧の控えにあるものだけを扱う。
 	list, found, findError := cacheService.caches.Find(requestContext, userID, "")
 	if findError != nil {
@@ -175,8 +180,26 @@ func (cacheService *GitHubCacheService) Source(requestContext context.Context, u
 	if !found || repositoryName == "" || !slices.Contains(names, repositoryName) {
 		return CachedSource{}, apperror.New(apperror.KindNotFound, "対象のリポジトリがありません(一覧を更新してください)")
 	}
+	// ブランチの指定があれば、既定のブランチの控えが知っているものだけを扱う。
+	key := repositoryName
+	if branch != "" {
+		base, _, baseError := cacheService.caches.Find(requestContext, userID, repositoryName)
+		if baseError != nil {
+			return CachedSource{}, baseError
+		}
+		view := SourceView{}
+		if len(base.Data) > 0 {
+			if decodeError := json.Unmarshal(base.Data, &view); decodeError != nil {
+				return CachedSource{}, apperror.Wrap(apperror.KindInternal, "GitHub の控えを読めませんでした", decodeError)
+			}
+		}
+		if !slices.Contains(view.Branches, branch) {
+			return CachedSource{}, apperror.New(apperror.KindNotFound, "対象のブランチがありません(読み直してください)")
+		}
+		key += branchSeparator + branch
+	}
 	// 控えを読む。
-	cache, state, readError := cacheService.read(requestContext, userID, repositoryName, forced)
+	cache, state, readError := cacheService.read(requestContext, userID, key, forced)
 	if readError != nil {
 		return CachedSource{}, readError
 	}
@@ -200,7 +223,8 @@ func (cacheService *GitHubCacheService) Source(requestContext context.Context, u
 func (cacheService *GitHubCacheService) fetch(requestContext context.Context, cache model.GitHubCache) ([]byte, error) {
 	// 中身の依頼。
 	if cache.Repository != "" {
-		view, sourceError := cacheService.connections.Source(requestContext, cache.UserID, cache.Repository)
+		repositoryName, branch, _ := strings.Cut(cache.Repository, branchSeparator)
+		view, sourceError := cacheService.connections.Source(requestContext, cache.UserID, repositoryName, branch)
 		if sourceError != nil {
 			return nil, sourceError
 		}

@@ -33,7 +33,8 @@ var ErrInvalidBuildChoice = errors.New("ビルドの方法の選択が、正し�
 var safePathPattern = regexp.MustCompile(`^[A-Za-z0-9._@+/ -]+$`)
 
 // unsafeBranchCharacters は、workflow の文字列に埋め込めないブランチ名の文字。
-const unsafeBranchCharacters = "\"'\\$`\n"
+// 引用符などに加え、branches の指定でパターンと解釈される文字(* ? [ ] ! +)も断る。
+const unsafeBranchCharacters = "\"'\\$`\n*?[]!+"
 
 // BuildChoice は、利用者が選んだ、ビルドの方法。
 type BuildChoice struct {
@@ -90,7 +91,8 @@ func containsPath(entries []TreeEntry, entryType string, path string) bool {
 //   - workflow の内容。構成に無いパス、危ない文字、知らない作り方は ErrInvalidBuildChoice。
 func RenderWorkflow(repository Repository, entries []TreeEntry, choice BuildChoice) (string, error) {
 	// ブランチ名は、YAML の文字列に埋め込む。
-	if repository.DefaultBranch == "" || strings.ContainsAny(repository.DefaultBranch, unsafeBranchCharacters) {
+	branch := repository.TargetBranch()
+	if branch == "" || strings.ContainsAny(branch, unsafeBranchCharacters) {
 		return "", ErrInvalidBuildChoice
 	}
 	// フォルダーは、直下か、実在するもの。
@@ -125,7 +127,7 @@ func RenderWorkflow(repository Repository, entries []TreeEntry, choice BuildChoi
 		permission, notify = idTokenPermission, strings.ReplaceAll(notifyStep, "__NOTIFY_URL__", choice.NotifyBaseURL)
 	}
 	// 1 回の走査で置き換えるので、埋め込んだ値が、さらに置き換わることはない。
-	replacer := strings.NewReplacer("__BRANCH__", repository.DefaultBranch, "__METHOD__", string(choice.Method), "__CONTEXT__", buildContext, "__DOCKERFILE__", dockerfile, "__ID_TOKEN_PERMISSION__", permission, "__NOTIFY_STEP__", notify)
+	replacer := strings.NewReplacer("__BRANCH__", branch, "__METHOD__", string(choice.Method), "__CONTEXT__", buildContext, "__DOCKERFILE__", dockerfile, "__ID_TOKEN_PERMISSION__", permission, "__NOTIFY_STEP__", notify)
 	// 作った内容を返す。
 	return replacer.Replace(workflowTemplate), nil
 }

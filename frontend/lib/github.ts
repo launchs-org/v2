@@ -1,7 +1,7 @@
 // GitHub のリポジトリからアプリを作る機能の、型と定数。
 
 /** GitHub の接続の状態(GET /api/v1/github)。 */
-export type GitHubStatus = { available: boolean; connected: boolean; login: string; baseDomain: string; permissionsUrl: string }
+export type GitHubStatus = { available: boolean; connected: boolean; login: string; baseDomain: string }
 
 /** サーバーの控えの状態。loading の間は、GitHub から読んでいる途中。 */
 export type GitHubCacheState = { loading: boolean; fetchedAt: string | null; error: string }
@@ -18,6 +18,11 @@ export type GitHubSource = GitHubCacheState & {
   folders: { path: string; kinds: string[] }[]
   dockerfiles: string[]
   ports: Record<string, number>
+  /** 中身を読んだブランチ。 */
+  branch: string
+  defaultBranch: string
+  /** 選べるブランチ。 */
+  branches: string[]
 }
 
 /** GitHub から作ったアプリ(GET /api/v1/github/apps)。 */
@@ -25,6 +30,7 @@ export type GitHubApp = {
   appId: string
   projectId: string
   repository: string
+  branch: string
   status: "building" | "deploying" | "live" | "failed"
   failedStage: "" | "build" | "deploy"
   message: string

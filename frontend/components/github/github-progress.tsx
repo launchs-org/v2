@@ -4,6 +4,7 @@ import { useState } from "react"
 import useSWR from "swr"
 import { api, authenticatedFetcher } from "@/lib/api"
 import { docsUrl } from "@/lib/docs"
+import { Loading } from "@/components/loading"
 import { BUILD_STEP_LABEL, messageOf, type GitHubApp } from "@/lib/github"
 
 /** アプリの状況を読み直す間隔(ミリ秒)。 */
@@ -73,7 +74,7 @@ export function GitHubProgress({ appId, onClose, onOpenDeploy }: { appId: string
   if (!app) {
     return (
       <>
-        <div className="mut">{error ? "状況を取得できませんでした。" : "読み込んでいます…"}</div>
+        {error ? <div className="mut">状況を取得できませんでした。</div> : <Loading text="読み込んでいます…" />}
         <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn" type="button" onClick={onClose}>閉じる</button></div>
       </>
     )

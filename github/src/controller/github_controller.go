@@ -34,7 +34,7 @@ type GitHubCacheUseCase interface {
 	// Repositories は、控えの一覧を返す。
 	Repositories(requestContext context.Context, userID string, forced bool) (service.RepositoryList, error)
 	// Source は、控えの構成を返す。
-	Source(requestContext context.Context, userID string, fullName string, forced bool) (service.CachedSource, error)
+	Source(requestContext context.Context, userID string, fullName string, branch string, forced bool) (service.CachedSource, error)
 }
 
 // GitHubController は、GitHub の接続と、リポジトリの読み取りの API。
@@ -84,8 +84,6 @@ type githubStatusResponse struct {
 	Login string `json:"login"`
 	// BaseDomain は、公開するホスト名の後ろ。
 	BaseDomain string `json:"baseDomain"`
-	// PermissionsURL は、organization の許可を与える GitHub の画面(つないでいなければ空)。
-	PermissionsURL string `json:"permissionsUrl"`
 }
 
 // githubURLResponse は、移動先の応答。
@@ -148,6 +146,12 @@ type githubSourceResponse struct {
 	Dockerfiles []string `json:"dockerfiles"`
 	// Ports は、Dockerfile のパスごとの、EXPOSE のポート。
 	Ports map[string]int `json:"ports"`
+	// Branch は、中身を読んだブランチ。
+	Branch string `json:"branch"`
+	// DefaultBranch は、既定のブランチ。
+	DefaultBranch string `json:"defaultBranch"`
+	// Branches は、選べるブランチ。
+	Branches []string `json:"branches"`
 }
 
 // Status は、GET /github のハンドラー。
@@ -168,7 +172,7 @@ func (githubController *GitHubController) Status(echoContext *echo.Context) erro
 	if statusError != nil {
 		return statusError
 	}
-	return echoContext.JSON(http.StatusOK, githubStatusResponse{Available: status.Available, Connected: status.Connected, Login: status.Login, BaseDomain: githubController.baseDomain, PermissionsURL: status.PermissionsURL})
+	return echoContext.JSON(http.StatusOK, githubStatusResponse{Available: status.Available, Connected: status.Connected, Login: status.Login, BaseDomain: githubController.baseDomain})
 }
 
 // Authorize は、POST /github/authorize のハンドラー。
@@ -267,7 +271,7 @@ func (githubController *GitHubController) Repositories(echoContext *echo.Context
 	return echoContext.JSON(http.StatusOK, githubRepositoryListResponse{githubCacheStateResponse: stateResponse(list.CacheState), Repositories: items})
 }
 
-// Source は、GET /github/source?repository= のハンドラー。
+// Source は、GET /github/source?repository=&branch= のハンドラー。
 //
 // 引数:
 //   - echoContext: Echo のリクエストの context。
@@ -281,16 +285,19 @@ func (githubController *GitHubController) Source(echoContext *echo.Context) erro
 		return userError
 	}
 	// 控えの構成を読む。
-	cached, sourceError := githubController.caches.Source(echoContext.Request().Context(), userID, echoContext.QueryParam("repository"), echoContext.QueryParam("refresh") != "")
+	cached, sourceError := githubController.caches.Source(echoContext.Request().Context(), userID, echoContext.QueryParam("repository"), echoContext.QueryParam("branch"), echoContext.QueryParam("refresh") != "")
 	if sourceError != nil {
 		return sourceError
 	}
 	// 応答の形にする。
 	view := cached.View
-	response := githubSourceResponse{githubCacheStateResponse: stateResponse(cached.CacheState), Image: view.Image, Folders: []githubFolderResponse{}, Dockerfiles: view.Source.Dockerfiles, Ports: view.Ports}
+	response := githubSourceResponse{githubCacheStateResponse: stateResponse(cached.CacheState), Image: view.Image, Folders: []githubFolderResponse{}, Dockerfiles: view.Source.Dockerfiles, Ports: view.Ports, Branch: view.Branch, DefaultBranch: view.DefaultBranch, Branches: view.Branches}
 	// まだ読めていなくても、配列と連想配列は、空で返す。
 	if response.Dockerfiles == nil {
 		response.Dockerfiles = []string{}
+	}
+	if response.Branches == nil {
+		response.Branches = []string{}
 	}
 	if response.Ports == nil {
 		response.Ports = map[string]int{}

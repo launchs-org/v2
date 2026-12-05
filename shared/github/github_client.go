@@ -118,6 +118,8 @@ type Repository struct {
 	Archived bool `json:"archived"`
 	// Permissions は、利用者がそのリポジトリでできること(応答に無ければ nil)。
 	Permissions *RepositoryPermissions `json:"permissions"`
+	// Branch は、利用者が選んだブランチ。空なら既定のブランチ(GitHub の応答には無い)。
+	Branch string `json:"-"`
 }
 
 // RepositoryPermissions は、利用者がリポジトリでできること。
@@ -145,16 +147,8 @@ func (repository Repository) ImageName() string {
 	return fmt.Sprintf("ghcr.io/%s/%d", strings.ToLower(repository.FullName), repository.ID)
 }
 
-// PermissionsURL は、利用者が、この OAuth App に与えた許可を見て、organization の許可を与える GitHub の画面を返す。
-//
-// 戻り値:
-//   - 画面の URL(OAuth App の ID は、公開してよい値)。
-func (client *Client) PermissionsURL() string {
-	// GitHub の「認可した OAuth App」の画面。
-	return client.config.WebBaseURL + "/settings/connections/applications/" + url.PathEscape(client.config.ClientID)
-}
-
 // AuthorizeURL は、利用者に許可を求める画面の URL を作る。
+// GitHub にログインしたままでも、どのアカウントで許可するかを、毎回選び直させる(prompt=select_account)。
 //
 // 引数:
 //   - state: 往復の照合に使う値。
@@ -163,7 +157,7 @@ func (client *Client) PermissionsURL() string {
 //   - 認可の画面の URL。
 func (client *Client) AuthorizeURL(state string) string {
 	// 求める権限と、戻り先を付ける。
-	query := url.Values{"client_id": {client.config.ClientID}, "redirect_uri": {client.config.RedirectURL}, "scope": {Scope}, "state": {state}}
+	query := url.Values{"client_id": {client.config.ClientID}, "redirect_uri": {client.config.RedirectURL}, "scope": {Scope}, "state": {state}, "prompt": {"select_account"}}
 	// 認可の画面の URL にする。
 	return client.config.WebBaseURL + "/login/oauth/authorize?" + query.Encode()
 }
@@ -337,12 +331,12 @@ func (client *Client) Tree(requestContext context.Context, token string, reposit
 		Tree      []TreeEntry `json:"tree"`
 		Truncated bool        `json:"truncated"`
 	}
-	callError := client.call(requestContext, http.MethodGet, "/repos/"+repository.FullName+"/git/trees/"+url.PathEscape(repository.DefaultBranch)+"?recursive=1", token, nil, &result)
+	callError := client.call(requestContext, http.MethodGet, "/repos/"+repository.FullName+"/git/trees/"+url.PathEscape(repository.TargetBranch())+"?recursive=1", token, nil, &result)
 	// 結果を返す。
 	return result.Tree, result.Truncated, callError
 }
 
-// PutWorkflow は、workflow を、既定のブランチにコミットする。作成者は launchs-bot にする。
+// PutWorkflow は、workflow を、対象のブランチ(指定が無ければ既定のブランチ)にコミットする。作成者は launchs-bot にする。
 //
 // 引数:
 //   - requestContext: 中断に使う。
@@ -357,18 +351,27 @@ func (client *Client) Tree(requestContext context.Context, token string, reposit
 func (client *Client) PutWorkflow(requestContext context.Context, token string, repository Repository, content string) (string, error) {
 	// 置き場所の API のパス。
 	path := "/repos/" + repository.FullName + "/contents/" + WorkflowPath
+	// ブランチの指定があれば、そのブランチのファイルを調べる。
+	query := ""
+	if repository.Branch != "" {
+		query = "?ref=" + url.QueryEscape(repository.Branch)
+	}
 	// すでにあるファイルを調べる。
 	var existing struct {
 		SHA     string `json:"sha"`
 		Content string `json:"content"`
 	}
-	getError := client.call(requestContext, http.MethodGet, path, token, nil, &existing)
+	getError := client.call(requestContext, http.MethodGet, path+query, token, nil, &existing)
 	if getError != nil && !errors.Is(getError, ErrNotFound) {
 		return "", getError
 	}
 	// 利用者本人の操作と区別できるように、作成者を bot にする(メールは、実在しないドメインにする)。
 	bot := map[string]string{"name": "launchs-bot", "email": "bot@launchs.invalid"}
 	body := map[string]any{"message": "[launchs] ビルドの workflow を追加", "content": base64.StdEncoding.EncodeToString([]byte(content)), "author": bot, "committer": bot}
+	// ブランチの指定があれば、そのブランチにコミットする。
+	if repository.Branch != "" {
+		body["branch"] = repository.Branch
+	}
 	// ある場合は、launchs が作ったものかを確かめる。
 	if getError == nil {
 		// GitHub は、改行を挟んだ base64 を返す。

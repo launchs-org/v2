@@ -307,8 +307,8 @@ func (runner *Runner) forget(requestContext context.Context, app model.GitHubApp
 // 戻り値:
 //   - リポジトリ。
 func repositoryOf(app model.GitHubApp) github.Repository {
-	// 呼び出しに使うのは、番号と名前だけ。
-	return github.Repository{ID: app.RepositoryID, FullName: app.Repository}
+	// 呼び出しに使うのは、番号と名前と、ブランチだけ。
+	return github.Repository{ID: app.RepositoryID, FullName: app.Repository, Branch: app.Branch}
 }
 
 // latestRun は、ビルドを頼んだあとの、最新の実行を返す。

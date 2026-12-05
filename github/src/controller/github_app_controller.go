@@ -65,6 +65,8 @@ type githubAppCreateRequest struct {
 	ProjectID string `json:"projectId"`
 	// Repository は、「所有者/名前」。
 	Repository string `json:"repository"`
+	// Branch は、ビルドするブランチ。空なら既定のブランチ。
+	Branch string `json:"branch"`
 	// Method は、dockerfile か railpack。
 	Method string `json:"method"`
 	// Context は、フォルダー。
@@ -88,6 +90,7 @@ type githubAppResponse struct {
 	AppID       string          `json:"appId"`
 	ProjectID   string          `json:"projectId"`
 	Repository  string          `json:"repository"`
+	Branch      string          `json:"branch"`
 	Status      string          `json:"status"`
 	FailedStage string          `json:"failedStage"`
 	Message     string          `json:"message"`
@@ -118,7 +121,7 @@ func (appController *GitHubAppController) response(requestContext context.Contex
 	if len(steps) == 0 {
 		steps = json.RawMessage("[]")
 	}
-	result := githubAppResponse{AppID: app.ID, ProjectID: app.ProjectID, Repository: app.Repository, Status: app.Status, FailedStage: app.FailedStage, Message: app.Message,
+	result := githubAppResponse{AppID: app.ID, ProjectID: app.ProjectID, Repository: app.Repository, Branch: app.Branch, Status: app.Status, FailedStage: app.FailedStage, Message: app.Message,
 		AutoUpdate: app.AutoUpdate, BuildStatus: app.BuildStatus, BuildURL: app.BuildURL, Steps: steps, DeployID: app.DeployID, IngressID: app.IngressID, Commit: app.DeployedCommit,
 		Spec: app.Spec, Port: app.Port, CreatedAt: app.CreatedAt}
 	// 公開先は、ingress の行から読む(まだ無ければ、空)。
@@ -157,7 +160,7 @@ func (appController *GitHubAppController) Create(echoContext *echo.Context) erro
 		return apperror.Wrap(apperror.KindInvalidRequest, "リクエストの形が正しくありません", bindError)
 	}
 	// 自動の反映は、指定が無ければ、する。
-	input := service.CreateAppInput{ProjectID: request.ProjectID, Repository: request.Repository, Spec: request.Spec, Port: request.Port, AutoUpdate: request.AutoUpdate == nil || *request.AutoUpdate,
+	input := service.CreateAppInput{ProjectID: request.ProjectID, Repository: request.Repository, Branch: request.Branch, Spec: request.Spec, Port: request.Port, AutoUpdate: request.AutoUpdate == nil || *request.AutoUpdate,
 		Options: request.GitHubAppOptions, Subdomain: request.Subdomain,
 		Choice: github.BuildChoice{Method: github.BuildMethod(request.Method), Context: request.Context, Dockerfile: request.Dockerfile}}
 	app, createError := appController.useCase.Create(echoContext.Request().Context(), userID, input)
