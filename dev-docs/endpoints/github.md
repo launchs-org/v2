@@ -13,10 +13,10 @@
 
 | Method | Path | 内容 | 応答 |
 |---|---|---|---|
-| GET | /github | 状態。`baseDomain` は、独自の名前の後ろ | `{available, connected, login, baseDomain}` |
+| GET | /github | 状態。`baseDomain` は、独自の名前の後ろ | `{available, connected, login, baseDomain, permissionsUrl}` |
 | POST | /github/authorize | 許可の画面の URL(`prompt=select_account` で、アカウントを毎回選ばせる)。照合の Cookie を付ける | `{url}` |
 | GET | /github/callback | 戻り先(認証ヘッダーなし)。state の署名と Cookie を確かめる | 302 `/?github=connected\|denied\|error` |
-| DELETE | /github | 解除(GitHub 側の許可 = grant も取り消す。同じ GitHub アカウントでつないだ他の利用者の token も無効になる)。画面の「許可を変える(ログインし直す)」は、これと `authorize` を続けて呼ぶ | `{}` |
+| DELETE | /github | 解除(GitHub 側の許可 = grant も取り消す。同じ GitHub アカウントでつないだ他の利用者の token も無効になる)。画面の「ログインし直す」は、これと `authorize` を続けて呼ぶ。「GitHub で許可を変える」は `permissionsUrl` を別のタブで開くだけ | `{}` |
 | GET | /github/repositories?refresh= | 本人と、所属する organization の、書き込める public リポジトリ(最大 300 件。アーカイブは除く)の控え | `{repositories:[{fullName}], loading, fetchedAt, error}` |
 | GET | /github/source?repository=&branch=&refresh= | 構成の控え。`branch` を省くと既定のブランチ。`ports` は、Dockerfile の `EXPOSE` から読んだポート。一覧の控えに無いリポジトリと、既定のブランチの控えの `branches` に無いブランチは 404 | `{image, branch, defaultBranch, branches, folders:[{path,kinds}], dockerfiles, ports:{<Dockerfile のパス>: ポート}, loading, fetchedAt, error}` |
 

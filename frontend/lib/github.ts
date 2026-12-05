@@ -1,7 +1,7 @@
 // GitHub のリポジトリからアプリを作る機能の、型と定数。
 
 /** GitHub の接続の状態(GET /api/v1/github)。 */
-export type GitHubStatus = { available: boolean; connected: boolean; login: string; baseDomain: string }
+export type GitHubStatus = { available: boolean; connected: boolean; login: string; baseDomain: string; permissionsUrl: string }
 
 /** サーバーの控えの状態。loading の間は、GitHub から読んでいる途中。 */
 export type GitHubCacheState = { loading: boolean; fetchedAt: string | null; error: string }

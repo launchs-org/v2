@@ -198,6 +198,9 @@ func TestPublicRepositoriesAndPermissions(testingContext *testing.T) {
 	if _, limitError := client.Login(context.Background(), "token"); limitError == nil || errors.Is(limitError, ErrForbidden) {
 		testingContext.Errorf("回数の上限を、許可の問題にしました: %v", limitError)
 	}
+	if client.PermissionsURL() != "https://github.test/settings/connections/applications/abc" {
+		testingContext.Errorf("画面の URL が違います: %s", client.PermissionsURL())
+	}
 	// 許可の画面では、毎回アカウントを選び直させる。
 	if authorizeURL := client.AuthorizeURL("state"); !strings.Contains(authorizeURL, "prompt=select_account") {
 		testingContext.Errorf("アカウントの選び直しがありません: %s", authorizeURL)

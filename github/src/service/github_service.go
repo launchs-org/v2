@@ -40,6 +40,8 @@ type GitHubStatus struct {
 	Connected bool
 	// Login は、GitHub のアカウント名。
 	Login string
+	// PermissionsURL は、organization の許可を与える GitHub の画面。
+	PermissionsURL string
 }
 
 // GitHubService は、GitHub の接続と、リポジトリの読み取りを行う。
@@ -123,7 +125,7 @@ func (githubService *GitHubService) Status(requestContext context.Context, userI
 		return GitHubStatus{}, findError
 	}
 	// つないでいる。
-	return GitHubStatus{Available: true, Connected: true, Login: connection.Login}, nil
+	return GitHubStatus{Available: true, Connected: true, Login: connection.Login, PermissionsURL: githubService.client.PermissionsURL()}, nil
 }
 
 // Authorize は、許可の画面の URL と、ブラウザに持たせる照合の値を作る。

@@ -75,11 +75,11 @@ export function GitHubSection() {
         <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
           <span className="badge b-ok"><i />接続中</span>
           <span className="mono grow">{data.login}</span>
-          <GitHubPermissions onChanged={() => void mutate()} />
+          <GitHubPermissions permissionsUrl={data.permissionsUrl} onChanged={() => void mutate()} />
           <button className="btn danger" type="button" disabled={busy} onClick={() => void disconnect()}>解除する</button>
         </div>
       )}
-      {data?.connected && <div className="faint" style={{ fontSize: 12.5 }}>organization のリポジトリを使うには、「許可を変える」を押して、GitHub の画面でその organization の「Grant」を押します。</div>}
+      {data?.connected && <div className="faint" style={{ fontSize: 12.5 }}>organization のリポジトリを使うには、「GitHub で許可を変える」を押して、開いた画面でその organization の「Grant」を押します。</div>}
       {toast && <ToastNotice message={toast.message} type={toast.type} onDismiss={() => setToast(null)} />}
     </div>
   )

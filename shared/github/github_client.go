@@ -147,6 +147,15 @@ func (repository Repository) ImageName() string {
 	return fmt.Sprintf("ghcr.io/%s/%d", strings.ToLower(repository.FullName), repository.ID)
 }
 
+// PermissionsURL は、利用者が、この OAuth App に与えた許可を見て、organization の許可を与える GitHub の画面を返す。
+//
+// 戻り値:
+//   - 画面の URL(OAuth App の ID は、公開してよい値)。
+func (client *Client) PermissionsURL() string {
+	// GitHub の「認可した OAuth App」の画面。
+	return client.config.WebBaseURL + "/settings/connections/applications/" + url.PathEscape(client.config.ClientID)
+}
+
 // AuthorizeURL は、利用者に許可を求める画面の URL を作る。
 // GitHub にログインしたままでも、どのアカウントで許可するかを、毎回選び直させる(prompt=select_account)。
 //

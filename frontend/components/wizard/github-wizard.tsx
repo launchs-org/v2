@@ -325,7 +325,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                     <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
                       <span className="badge b-ok"><i />接続中</span>
                       <span className="mono grow">{status.data?.login}</span>
-                      <GitHubPermissions beforeRedirect={() => rememberWizard(project.projectId)} onChanged={() => void status.mutate()} />
+                      <GitHubPermissions permissionsUrl={status.data?.permissionsUrl ?? ""} beforeRedirect={() => rememberWizard(project.projectId)} onChanged={() => void status.mutate()} />
                     </div>
                   )}
                   {/* つなぐ前と、選ぶ前に、コミットされることを知らせる。 */}
@@ -358,7 +358,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                         {visible.map((item) => <button key={item.fullName} type="button" className={`opt ${repository === item.fullName ? "on" : ""}`} onClick={() => choose(item.fullName)}><span className="mono">{item.fullName}</span></button>)}
                       </div>
                       {repositories.data?.fetchedAt && !visible.length && <div className="mut">当てはまる公開リポジトリがありません。</div>}
-                      <div className="faint" style={{ fontSize: 12.5 }}>書き込める公開リポジトリが出ます。organization が出てこないときは、「許可を変える」を押して、GitHub の画面でその organization の「Grant」を押してください。</div>
+                      <div className="faint" style={{ fontSize: 12.5 }}>書き込める公開リポジトリが出ます。organization が出てこないときは、「GitHub で許可を変える」を押して、開いた画面でその organization の「Grant」を押し、戻って「更新」を押してください。</div>
                     </>
                   )}
                 </>
