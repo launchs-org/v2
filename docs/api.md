@@ -175,29 +175,9 @@ curl -X POST https://<このサービスのホスト>/hooks/deploy \
 - 反映に失敗したら、元のイメージのままで、動き続けます。
 - タグに `latest` だけを使うと、「変わった」と判断できません。**コミットの ID など、毎回違うタグ**を付けてください。
 
-### GitHub Actions の例
+### CI から呼ぶ
 
-deploy の[[自動デプロイ(webhook)]]の[[GitHub Actions で自動デプロイ]]を押すと、4 つの手順で案内されます(くわしくは [GitHub との連携](github.md))。
-
-:::steps
-1. **YAML を作る**
-
-   対象のブランチ、ビルドするフォルダ、ビルドの方法(**Railpack**=Dockerfile なし、または **Dockerfile**)を選ぶと、YAML ができます。
-
-2. **GitHub に置く**
-
-   ダウンロードして、リポジトリの `.github/workflows/` に置き、push します。どのリポジトリに置いても動きます。
-
-3. **Secrets を登録**
-
-   GitHub の **Settings → Secrets and variables → Actions** に、`LAUNCHS_URL` と `LAUNCHS_TOKEN` を登録します(値は、画面からコピーできます)。
-
-4. **ghcr を公開**
-
-   最初の実行のあと、パッケージを **Public** にします。
-:::
-
-作った workflow は、対象のブランチへの **push で自動**で動き、リポジトリの **Actions** タブの [[Run workflow]] からは**手動**でも動かせます。トークンは、YAML ではなく、Secrets に入れます。発行済みのトークンは、[[トークンを表示]]で、もう一度見られます。
+workflow の書き方は [CI/CD をする方法](cicd.md)。トークンは、YAML に書かず、CI のシークレットに入れます。発行済みのトークンは、[[トークンを表示]]で、もう一度見られます。GitHub の public リポジトリなら、CI を書かずに、[リポジトリを選ぶだけ](github.md)でも公開できます。
 
 :::note warn ghcr.io を使うとき
 GitHub のパッケージは、最初は**非公開**です。launchs は、非公開のイメージを取得できないので、GitHub の Packages の設定で、**公開(Public)**にしてください。
