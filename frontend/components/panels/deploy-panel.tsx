@@ -13,7 +13,7 @@ import { TagEditor } from "@/components/tag-editor"
 import { DeployWebhookCard } from "@/components/deploy-webhook-card"
 import { DeployTunnelCard } from "@/components/deploy-tunnel-card"
 import { DeployGitHubCard } from "@/components/github/deploy-github-card"
-import { EnvImport } from "@/components/env-import"
+import { EnvEditor } from "@/components/env-editor"
 import { MetricsPanel } from "@/components/metrics-panel"
 import { ConfigMapMountsTab } from "@/components/panels/configmap-mounts-tab"
 import { PanelFrame } from "@/components/panels/panel-frame"
@@ -263,19 +263,7 @@ function ConfigTab({ data, locked, busy, run }: TabProps) {
   return (
     <div className="col">
       <div className="card pad" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        <div className="row"><h2 className="h2 grow">環境変数</h2><button className="btn sm" type="button" onClick={() => setRows([...rows, ["", ""]])} disabled={locked}>+ 追加</button></div>
-        {/* .env ファイルの、ドロップ・選択・貼り付け(読み込むと、下の欄が下書きとして変わる) */}
-        <EnvImport rows={rows} onChange={setRows} disabled={locked} />
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {rows.map(([key, value], index) => (
-            <div key={index} className="row" style={{ flexWrap: "nowrap", gap: 8 }}>
-              <input className="inp mono" style={{ flex: "1 1 30%", minWidth: 0 }} value={key} onChange={(event) => setRows(rows.map((row, at) => at === index ? [event.target.value, row[1]] : row))} disabled={locked} aria-label="キー" />
-              <span className="faint">=</span>
-              <input className="inp mono" style={{ flex: "2 1 50%", minWidth: 0 }} value={value} onChange={(event) => setRows(rows.map((row, at) => at === index ? [row[0], event.target.value] : row))} disabled={locked} aria-label="値" />
-              <button className="btn ico ghost" type="button" onClick={() => setRows(rows.filter((_, at) => at !== index))} disabled={locked} aria-label="削除">×</button>
-            </div>
-          ))}
-        </div>
+        <EnvEditor rows={rows} onChange={setRows} disabled={locked} />
         <div className="grid g2">
           <label className="lbl">Command<input className="inp mono" value={command} onChange={(event) => setCommand(event.target.value)} disabled={locked} placeholder="イメージのデフォルト" /></label>
           <label className="lbl">Args<input className="inp mono" value={args} onChange={(event) => setArgs(event.target.value)} disabled={locked} placeholder="スペース区切り" /></label>
