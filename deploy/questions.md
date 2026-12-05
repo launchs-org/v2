@@ -33,6 +33,11 @@ initContainer(`migrate`)が、Postgres を待っている、または、`migrate
 Cloudflare Zero Trust の **Access のアプリケーション**が、ホストに付いている。`www.launchs.org` と `*.launchs.org` から外す(ダッシュボードの操作)。
 `curl -i https://www.launchs.org/healthz` の応答に `Www-Authenticate: Cloudflare-Access` があれば、これ。
 
+**Q. CI(GitHub Actions など)からの webhook や、workflow の知らせが 403 になる**
+Cloudflare の WAF で、国などを絞っていると、日本の外で動く CI が止められる。次の 2 つの受け口を、ブロックから除く(スキップする)ルールに入れる(shconn.org では、この式で確認した)。
+`(http.host eq "<LAUNCHS_HOST>" and http.request.method eq "POST" and http.request.uri.path in {"/hooks/deploy" "/api/v1/github/hooks/build"})`
+どちらも、アプリの側で token を確かめる。`/api/v1/github/hooks/build` が止まっていても、定期的な確認で反映はされる(`notify` の工程は失敗を無視するので、Actions の画面では成功に見える)。
+
 **Q. `POST /hooks/deploy` が 403 やチャレンジの画面になる**
 Cloudflare の **Bot Fight Mode** が、オン。オフにする(Free プランでは、カスタムルールでスキップできない)。トークン無しで **401** なら、backend まで届いている(正常)。
 
