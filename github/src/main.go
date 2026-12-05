@@ -24,6 +24,7 @@ import (
 	"launchs/backend/src/middlewares"
 	backendservice "launchs/backend/src/service"
 	"launchs/github/src/controller"
+	"launchs/github/src/planner"
 	"launchs/github/src/runner"
 	"launchs/github/src/server"
 	"launchs/github/src/service"
@@ -36,6 +37,8 @@ import (
 	"launchs/shared/leader"
 	"launchs/shared/logger"
 	"launchs/shared/repository"
+	"launchs/shared/template"
+	"launchs/templates"
 )
 
 const (
@@ -123,9 +126,18 @@ func run() error {
 	projectRepository := repository.NewProjectRepository(appDatabase)
 	appRepository := repository.NewGitHubAppRepository(appDatabase)
 	connectionService := service.NewGitHubService(repository.NewGitHubRepository(appDatabase), cipher, githubConfig, stateKey[:])
-	appService := service.NewGitHubAppService(connectionService, appRepository, projectRepository, repository.NewQuotaRepository(appDatabase))
+	// データベースは、同梱のテンプレートから作る。
+	templateRegistry, templateError := template.Load(templates.Files)
+	if templateError != nil {
+		return fmt.Errorf("テンプレートを読み込めませんでした: %w", templateError)
+	}
+	appPlanner := planner.New(templateRegistry)
+	quotaRepository := repository.NewQuotaRepository(appDatabase)
+	ingressDomainRepository := repository.NewIngressDomainRepository(appDatabase)
+	appService := service.NewGitHubAppService(connectionService, appRepository, projectRepository, quotaRepository,
+		service.Settings{Planner: appPlanner, Hostnames: ingressDomainRepository, BaseDomain: appConfig.IngressBaseDomain, MaxVolumeSizeMB: appConfig.VolumeMaxSizeMB})
 	cacheService := service.NewGitHubCacheService(connectionService, repository.NewGitHubCacheRepository(appDatabase))
-	echoServer := server.New(appLogger, newAuthentication(appLogger, appConfig), controller.NewGitHubController(connectionService, cacheService),
+	echoServer := server.New(appLogger, newAuthentication(appLogger, appConfig), controller.NewGitHubController(connectionService, cacheService, appConfig.IngressBaseDomain),
 		controller.NewGitHubAppController(appService, repository.NewIngressRepository(appDatabase)))
 	// 見回りは、機能が有効なときだけ。
 	workerDone := make(chan error, 1)
@@ -143,7 +155,10 @@ func run() error {
 			return fmt.Errorf("ホスト名の払い出しを準備できませんでした: %w", hostError)
 		}
 		deployRepository := repository.NewDeployRepository(appDatabase)
+		ingressRepository := repository.NewIngressRepository(appDatabase)
+		domainService := backendservice.NewIngressDomainService(ingressRepository, ingressDomainRepository, backendservice.NewTemporalIngressWorkflowStarter(temporalClient), hostGenerator)
 		appRunner := runner.New(runner.Dependencies{
+			Planner: appPlanner, Quotas: quotaRepository, Domains: domainService, Ingresses: ingressRepository,
 			Apps: appRepository, Connections: connectionService, Builds: connectionService.Client(), Projects: projectRepository,
 			Applies: repository.NewTemplateApplyRepository(appDatabase), Starter: backendservice.NewTemporalTemplateWorkflowStarter(temporalClient),
 			Hosts: hostGenerator, Deploys: deployRepository,

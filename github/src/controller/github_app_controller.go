@@ -34,6 +34,8 @@ type GitHubAppUseCase interface {
 type IngressReader interface {
 	// FindForWorker は、ingress を ID で返す。
 	FindForWorker(requestContext context.Context, ingressID string) (model.Ingress, error)
+	// VerifiedDomainHosts は、追加した名前を返す。
+	VerifiedDomainHosts(requestContext context.Context, ingressID string) ([]string, error)
 }
 
 // GitHubAppController は、GitHub から作ったアプリの API。
@@ -75,6 +77,10 @@ type githubAppCreateRequest struct {
 	Port int `json:"port"`
 	// AutoUpdate は、push のたびに反映するか(省略すると true)。
 	AutoUpdate *bool `json:"autoUpdate"`
+	// GitHubAppOptions は、任意の設定(database、databaseStorageMB、mountPath、mountSizeMB、env、command、args)。
+	model.GitHubAppOptions
+	// Subdomain は、独自の名前。
+	Subdomain string `json:"subdomain"`
 }
 
 // githubAppResponse は、アプリ 1 件の応答。
@@ -120,6 +126,14 @@ func (appController *GitHubAppController) response(requestContext context.Contex
 		if ingress, findError := appController.ingresses.FindForWorker(requestContext, app.IngressID); findError == nil {
 			result.URL = "https://" + ingress.Host
 		}
+		// 独自の名前があれば、そちらを見せる。
+		if hosts, hostsError := appController.ingresses.VerifiedDomainHosts(requestContext, app.IngressID); hostsError == nil && len(hosts) > 0 {
+			result.URL = "https://" + hosts[0]
+		}
+	}
+	// 反映の知らせが無ければ、独自の名前の知らせを出す。
+	if result.Message == "" {
+		result.Message = app.DomainError
 	}
 	return result
 }
@@ -144,6 +158,7 @@ func (appController *GitHubAppController) Create(echoContext *echo.Context) erro
 	}
 	// 自動の反映は、指定が無ければ、する。
 	input := service.CreateAppInput{ProjectID: request.ProjectID, Repository: request.Repository, Spec: request.Spec, Port: request.Port, AutoUpdate: request.AutoUpdate == nil || *request.AutoUpdate,
+		Options: request.GitHubAppOptions, Subdomain: request.Subdomain,
 		Choice: github.BuildChoice{Method: github.BuildMethod(request.Method), Context: request.Context, Dockerfile: request.Dockerfile}}
 	app, createError := appController.useCase.Create(echoContext.Request().Context(), userID, input)
 	if createError != nil {

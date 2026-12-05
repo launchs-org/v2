@@ -4,8 +4,6 @@ package runner
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -16,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/datatypes"
 
+	"launchs/github/src/planner"
 	"launchs/shared/apperror"
 	"launchs/shared/github"
 	"launchs/shared/model"
@@ -52,8 +51,6 @@ const (
 
 	// templateID は、部品を作る実行の記録に入れる名前(部品のタグにもなる)。
 	templateID = "github"
-	// stepName は、計画の中の部品の名前。
-	stepName = "app"
 )
 
 // AppStore は、アプリの保存先。
@@ -124,6 +121,30 @@ type DeployUpdater interface {
 	ApplyConfig(requestContext context.Context, userID string, deployID string) error
 }
 
+// PlanBuilder は、アプリの部品の計画を作る。
+type PlanBuilder interface {
+	// Build は、計画を返す。
+	Build(app model.GitHubApp, projectName string, commit string, hosts []string) (templateplan.Plan, error)
+}
+
+// QuotaReader は、上限と使用量を読む。
+type QuotaReader interface {
+	// Get は、上限と使用量を返す。
+	Get(requestContext context.Context, userID string) (model.QuotaLimits, model.QuotaUsage, error)
+}
+
+// DomainAdder は、ingress に独自の名前を付ける。
+type DomainAdder interface {
+	// Add は、名前を追加する。
+	Add(requestContext context.Context, userID string, projectID string, ingressID string, rawSubdomain string) (model.IngressDomain, model.Ingress, error)
+}
+
+// DomainReader は、ingress の独自の名前を読む。
+type DomainReader interface {
+	// VerifiedDomainHosts は、追加済みのホスト名を返す。
+	VerifiedDomainHosts(requestContext context.Context, ingressID string) ([]string, error)
+}
+
 // Dependencies は、Runner が使うもの。
 type Dependencies struct {
 	Apps        AppStore
@@ -135,6 +156,10 @@ type Dependencies struct {
 	Hosts       HostGenerator
 	Deploys     DeployReader
 	Updater     DeployUpdater
+	Planner     PlanBuilder
+	Quotas      QuotaReader
+	Domains     DomainAdder
+	Ingresses   DomainReader
 	Logger      *slog.Logger
 }
 
@@ -456,7 +481,7 @@ func (runner *Runner) checkBuild(requestContext context.Context, app *model.GitH
 	return runner.startDeploying(requestContext, app, project, run.HeadSHA)
 }
 
-// plan は、アプリの部品(deploy、公開するなら service と ingress)の計画を作る。
+// plan は、アプリの部品の計画を作る(公開するなら、ホスト名の候補も用意する)。
 //
 // 引数:
 //   - app: アプリ。
@@ -466,31 +491,16 @@ func (runner *Runner) checkBuild(requestContext context.Context, app *model.GitH
 // 戻り値:
 //   - 計画。
 func (runner *Runner) plan(app model.GitHubApp, project model.Project, commit string) (templateplan.Plan, error) {
-	// ほかの実行と重ならない、目印の値。
-	tokenBytes := make([]byte, 8)
-	if _, randomError := rand.Read(tokenBytes); randomError != nil {
-		return templateplan.Plan{}, randomError
-	}
-	plan := templateplan.Plan{ProjectName: project.Name, DNSToken: hex.EncodeToString(tokenBytes)}
-	plan.Steps = []templateplan.Step{{Kind: templateplan.StepDeploy, Name: stepName, ID: model.DeployIDPrefix + uuid.NewString(),
-		Deploy: &templateplan.DeployPlan{Image: app.ImageRef(commit), Spec: app.Spec, Replicas: 1, Env: map[string]string{}}}}
-	// 公開しないなら、deploy だけ。
-	if app.Port == 0 {
-		return plan, nil
-	}
-	for len(plan.Hosts) < maxHosts {
+	// ホスト名の候補を作る。
+	var hosts []string
+	for app.Port != 0 && len(hosts) < maxHosts {
 		host, hostError := runner.dependencies.Hosts.Generate()
 		if hostError != nil {
 			return templateplan.Plan{}, hostError
 		}
-		plan.Hosts = append(plan.Hosts, host)
+		hosts = append(hosts, host)
 	}
-	plan.Steps = append(plan.Steps,
-		templateplan.Step{Kind: templateplan.StepService, Name: stepName, ID: model.ServiceIDPrefix + uuid.NewString(),
-			Service: &templateplan.ServicePlan{Deploy: stepName, Ports: []model.ServicePort{{Name: "web", Port: app.Port, Protocol: "tcp"}}}},
-		templateplan.Step{Kind: templateplan.StepIngress, Name: "ingress", ID: model.IngressIDPrefix + uuid.NewString(),
-			Ingress: &templateplan.IngressPlan{Rules: []templateplan.IngressRulePlan{{Path: "/", Deploy: stepName, Port: app.Port}}}})
-	return plan, nil
+	return runner.dependencies.Planner.Build(app, project.Name, commit, hosts)
 }
 
 // startDeploying は、部品を作る実行を保存して、Workflow を開始する。
@@ -504,10 +514,23 @@ func (runner *Runner) plan(app model.GitHubApp, project model.Project, commit st
 // 戻り値:
 //   - 一時的な失敗のエラー(起動できない理由は、アプリの失敗にする)。
 func (runner *Runner) startDeploying(requestContext context.Context, app *model.GitHubApp, project model.Project, commit string) error {
-	// 計画を作る。
+	// 計画を作る。作れない内容は、やり直しても同じなので、失敗にする。
 	plan, planError := runner.plan(*app, project, commit)
+	if isKind(planError, apperror.KindInvalidRequest) {
+		app.Fail(model.GitHubAppStageDeploy, userMessage(planError))
+		return nil
+	}
 	if planError != nil {
 		return planError
+	}
+	// ビルドの間に上限に達していたら、途中まで作らないように、始めない。
+	limits, usage, quotaError := runner.dependencies.Quotas.Get(requestContext, app.UserID)
+	if quotaError != nil {
+		return quotaError
+	}
+	if batchError := limits.CheckBatch(usage, template.Needs(plan)); batchError != nil {
+		app.Fail(model.GitHubAppStageDeploy, userMessage(batchError))
+		return nil
 	}
 	planJSON, planMarshalError := json.Marshal(plan)
 	stepsJSON, stepsMarshalError := json.Marshal(plan.InitialStates())
@@ -517,13 +540,14 @@ func (runner *Runner) startDeploying(requestContext context.Context, app *model.
 	apply := model.TemplateApply{ID: model.TemplateApplyIDPrefix + uuid.NewString(), ProjectID: app.ProjectID, UserID: app.UserID, TemplateID: templateID,
 		Values: datatypes.JSON("{}"), Plan: datatypes.JSON(planJSON), Steps: datatypes.JSON(stepsJSON)}
 	// 作る予定の部品を覚える(途中で止まっても、二重に作らないように、先に保存する)。
-	app.StartDeploying(apply.ID, plan.IDOf(templateplan.StepDeploy, stepName), plan.IDOf(templateplan.StepIngress, "ingress"), commit)
+	deployID, ingressID := planner.IDs(plan)
+	app.StartDeploying(apply.ID, deployID, ingressID, commit)
 	app.NextCheckAt = runner.now().Add(deployingInterval)
 	if saveError := runner.dependencies.Apps.Save(requestContext, app); saveError != nil {
 		return saveError
 	}
 	// 上限を超えるなら、作らない。
-	if createError := runner.dependencies.Applies.Create(requestContext, &apply, template.Needs(plan).Volumes); createError != nil {
+	if createError := runner.dependencies.Applies.Create(requestContext, &apply, planner.ConfigMapCount(plan)); createError != nil {
 		app.Fail(model.GitHubAppStageDeploy, userMessage(createError))
 		return nil
 	}
@@ -531,7 +555,10 @@ func (runner *Runner) startDeploying(requestContext context.Context, app *model.
 		_, finishError := runner.dependencies.Applies.Finish(context.WithoutCancel(requestContext), apply.ID, false, "作成の処理を開始できませんでした")
 		app.Fail(model.GitHubAppStageDeploy, "起動を始められませんでした。時間をおいて、作り直してください。")
 		runner.dependencies.Logger.Error("起動の Workflow を開始できませんでした", "app_id", app.ID, "error", errors.Join(startError, finishError))
+		return nil
 	}
+	// 計画に写したので、任意の設定(環境変数など)は、残さない。
+	app.Options = datatypes.JSON("{}")
 	return nil
 }
 
@@ -572,6 +599,10 @@ func (runner *Runner) checkDeploying(requestContext context.Context, app *model.
 	}
 	switch apply.Status {
 	case model.TemplateApplyStatusSucceeded:
+		// 独自の名前を付けてから、公開済みにする。
+		if domainError := runner.addDomain(requestContext, app); domainError != nil {
+			return domainError
+		}
 		app.GoLive()
 		app.NextCheckAt = runner.now().Add(liveInterval)
 	case model.TemplateApplyStatusFailed:
@@ -582,6 +613,35 @@ func (runner *Runner) checkDeploying(requestContext context.Context, app *model.
 		app.Fail(model.GitHubAppStageDeploy, message)
 	}
 	return nil
+}
+
+// addDomain は、指定された独自の名前を、ingress に付ける。使えない名前は、理由を残して、公開は続ける。
+//
+// 引数:
+//   - requestContext: キャンセルや期限を伝える context。
+//   - app: 対象(書き換える)。
+//
+// 戻り値:
+//   - 一時的な失敗のエラー(次の見回りで、もう一度試す)。
+func (runner *Runner) addDomain(requestContext context.Context, app *model.GitHubApp) error {
+	// 指定が無ければ、何もしない。
+	if app.Subdomain == "" || app.IngressID == "" {
+		return nil
+	}
+	// すでに付いていれば、何もしない。
+	hosts, hostsError := runner.dependencies.Ingresses.VerifiedDomainHosts(requestContext, app.IngressID)
+	if hostsError != nil {
+		return hostsError
+	}
+	if slices.ContainsFunc(hosts, func(host string) bool { return strings.HasPrefix(host, app.Subdomain+model.CustomSubdomainSuffix+".") }) {
+		return nil
+	}
+	_, _, addError := runner.dependencies.Domains.Add(requestContext, app.UserID, app.ProjectID, app.IngressID, app.Subdomain)
+	if isKind(addError, apperror.KindConflict) || isKind(addError, apperror.KindInvalidRequest) {
+		app.DomainError = "独自の名前を設定できませんでした(" + userMessage(addError) + ")。ingress の画面で、別の名前を追加できます。"
+		return nil
+	}
+	return addError
 }
 
 // hasUserPending は、利用者が保存して、まだ反映していない起動設定があるかを返す。

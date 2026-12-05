@@ -1,7 +1,7 @@
 // GitHub のリポジトリからアプリを作る機能の、型と定数。
 
 /** GitHub の接続の状態(GET /api/v1/github)。 */
-export type GitHubStatus = { available: boolean; connected: boolean; login: string }
+export type GitHubStatus = { available: boolean; connected: boolean; login: string; baseDomain: string }
 
 /** サーバーの控えの状態。loading の間は、GitHub から読んでいる途中。 */
 export type GitHubCacheState = { loading: boolean; fetchedAt: string | null; error: string }
@@ -55,6 +55,14 @@ export function appBadge(app: GitHubApp): { label: string; tone: string } {
   if (app.autoUpdate && app.buildStatus === "running") return { label: "新しい版をビルド中", tone: "b-info live" }
   return { label: "公開中", tone: "b-ok" }
 }
+
+/** 一緒に作れるデータベース。key は、アプリに渡る環境変数。 */
+export const DATABASE_CHOICES = [
+  { value: "", label: "なし", key: "", storageMB: 0 },
+  { value: "postgres", label: "PostgreSQL", key: "DATABASE_URL", storageMB: 1024 },
+  { value: "mariadb", label: "MariaDB", key: "DATABASE_URL", storageMB: 1024 },
+  { value: "redis", label: "Redis", key: "REDIS_URL", storageMB: 512 },
+]
 
 /** GitHub の許可の画面から戻ったあと、ウィザードを開き直すための目印(sessionStorage)。 */
 const RESUME_KEY = "launchs.githubWizardProject"

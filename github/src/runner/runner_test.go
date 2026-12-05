@@ -13,6 +13,7 @@ import (
 	"time"
 
 	backendservice "launchs/backend/src/service"
+	"launchs/github/src/planner"
 	"launchs/github/src/service"
 	"launchs/shared/apperror"
 	"launchs/shared/credential"
@@ -20,7 +21,9 @@ import (
 	"launchs/shared/github"
 	"launchs/shared/model"
 	"launchs/shared/repository"
+	"launchs/shared/template"
 	"launchs/shared/templateplan"
+	"launchs/templates"
 )
 
 // fakeGitHub は、試験で使う、GitHub とコンテナレジストリの代わり。
@@ -122,6 +125,19 @@ type fakeHosts struct{}
 // Generate は、ホスト名を返す。
 func (fakeHosts) Generate() (string, error) { return "a-b-c.example.test", nil }
 
+// fakeDomains は、追加を頼まれた名前を覚える。
+type fakeDomains struct {
+	// added は、追加した名前。
+	added []string
+}
+
+// Add は、名前を覚える。
+func (domains *fakeDomains) Add(_ context.Context, _ string, _ string, _ string, subdomain string) (model.IngressDomain, model.Ingress, error) {
+	// 呼ばれた名前を残す。
+	domains.added = append(domains.added, subdomain)
+	return model.IngressDomain{}, model.Ingress{}, nil
+}
+
 // TestRunnerBuildDeployAndAutoUpdate は、作成 → ビルド待ち → 失敗からの復帰 → 起動 → 自動の反映 → 削除の検知を、通しで確かめる。
 func TestRunnerBuildDeployAndAutoUpdate(testingContext *testing.T) {
 	ctx := context.Background()
@@ -147,11 +163,19 @@ func TestRunnerBuildDeployAndAutoUpdate(testingContext *testing.T) {
 	config := github.Config{ClientID: "client", ClientSecret: "secret", RedirectURL: "https://example.test/cb", WebBaseURL: server.URL, APIBaseURL: server.URL, RegistryBaseURL: server.URL}
 	githubService := service.NewGitHubService(connections, cipher, config, []byte("key"))
 	apps := repository.NewGitHubAppRepository(database)
-	appService := service.NewGitHubAppService(githubService, apps, projects, repository.NewQuotaRepository(database))
+	registry, registryError := template.Load(templates.Files)
+	if registryError != nil {
+		testingContext.Fatal(registryError)
+	}
+	quotas := repository.NewQuotaRepository(database)
+	appService := service.NewGitHubAppService(githubService, apps, projects, quotas,
+		service.Settings{Planner: planner.New(registry), Hostnames: repository.NewIngressDomainRepository(database), BaseDomain: "example.test", MaxVolumeSizeMB: 5120})
 	starter := &fakeStarter{}
 	deploys := repository.NewDeployRepository(database)
 	applies := repository.NewTemplateApplyRepository(database)
-	appRunner := New(Dependencies{Apps: apps, Connections: githubService, Builds: githubService.Client(), Projects: projects, Applies: applies, Starter: starter, Hosts: fakeHosts{}, Deploys: deploys,
+	domains := &fakeDomains{}
+	appRunner := New(Dependencies{Planner: planner.New(registry), Quotas: quotas, Domains: domains, Ingresses: repository.NewIngressRepository(database),
+		Apps: apps, Connections: githubService, Builds: githubService.Client(), Projects: projects, Applies: applies, Starter: starter, Hosts: fakeHosts{}, Deploys: deploys,
 		Updater: backendservice.NewDeployService(deploys, repository.NewDeployObservationRepository(database), starter), Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	// 時刻を進めながら、1 回ずつ見回る。
 	clock := time.Now()
@@ -167,7 +191,7 @@ func TestRunnerBuildDeployAndAutoUpdate(testingContext *testing.T) {
 		return found
 	}
 	// 作成すると、workflow がコミットされる。
-	input := service.CreateAppInput{ProjectID: project.ID, Repository: "someone/my-app", Choice: github.BuildChoice{Method: github.BuildMethodDockerfile, Context: ".", Dockerfile: "Dockerfile"}, Spec: "small", Port: 8080, AutoUpdate: true}
+	input := service.CreateAppInput{ProjectID: project.ID, Repository: "someone/my-app", Choice: github.BuildChoice{Method: github.BuildMethodDockerfile, Context: ".", Dockerfile: "Dockerfile"}, Spec: "small", Port: 8080, AutoUpdate: true, Subdomain: "My-App"}
 	created, createError := appService.Create(ctx, "user-a", input)
 	if createError != nil {
 		testingContext.Fatal(createError)
@@ -221,6 +245,10 @@ func TestRunnerBuildDeployAndAutoUpdate(testingContext *testing.T) {
 	}
 	if app := tick(); app.Status != model.GitHubAppStatusLive {
 		testingContext.Fatalf("公開済みになっていません: %+v", app)
+	}
+	// 指定した独自の名前は、整えた形で 1 回だけ付ける。
+	if len(domains.added) != 1 || domains.added[0] != "my-app" {
+		testingContext.Fatalf("独自の名前が違います: %v", domains.added)
 	}
 	// 同じコミットなら、何もしない。
 	if tick(); len(starter.configApplies) != 0 {

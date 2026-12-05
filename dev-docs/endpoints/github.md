@@ -13,7 +13,7 @@
 
 | Method | Path | 内容 | 応答 |
 |---|---|---|---|
-| GET | /github | 状態 | `{available, connected, login}` |
+| GET | /github | 状態。`baseDomain` は、独自の名前の後ろ | `{available, connected, login, baseDomain}` |
 | POST | /github/authorize | 許可の画面の URL。照合の Cookie を付ける | `{url}` |
 | GET | /github/callback | 戻り先(認証ヘッダーなし)。state の署名と Cookie を確かめる | 302 `/?github=connected\|denied\|error` |
 | DELETE | /github | 解除(GitHub 側の許可も取り消す) | `{}` |
@@ -45,7 +45,19 @@
 ```
 
 - `method` は `dockerfile` か `railpack`(`railpack` は `dockerfile` が空)。`spec` は `small` / `medium` / `large`。`port` は、0 なら公開しない(deploy だけを作る)。`autoUpdate` は、省略すると true。
-- クォータは、ビルドの前に確かめる(超えるなら 409)。起動の直前にも、もう一度確かめる。
+- クォータは、作る部品の全体(データベースと保存先を含む)を、ビルドの前に確かめる(超えるなら 409)。起動の直前にも、もう一度確かめる。
+
+任意の設定(どれも省略できる):
+
+| 項目 | 内容 |
+|---|---|
+| `subdomain` | 独自の名前。公開 URL に `<名前>-run.<baseDomain>` を足す(`port` が必要。使われていれば 409)。起動し終えたときに、ingress の独自の名前として追加する。失敗しても公開は続け、`message` で知らせる。**外部の独自ドメインは、扱わない** |
+| `database` | `postgres` / `mariadb` / `redis`。同梱のテンプレートで一緒に作り、接続先を `DATABASE_URL`(redis は `REDIS_URL`)でアプリに渡す(`env` に同じ名前があれば、そちら)。password は自動 |
+| `databaseStorageMB` | データベースのボリュームの大きさ(省略はテンプレートの既定) |
+| `mountPath`、`mountSizeMB` | 消えない保存先(ボリュームを作ってマウントする)。大きさは 1〜`VOLUME_MAX_SIZE_MB` |
+| `env`、`command`、`args` | 起動設定(上限は deploy の起動設定と同じ) |
+
+`env` などは、起動を始めるまで `github_apps.options` に持ち、始めたら消す。応答には含めない。
 - 同じリポジトリのアプリは、利用者ごとに 1 つ(409)。失敗した記録は、作り直すと置き換わる。
 - launchs が作っていない同名の workflow があれば 409(記録は残らない)。
 

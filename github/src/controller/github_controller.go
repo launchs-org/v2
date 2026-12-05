@@ -43,6 +43,8 @@ type GitHubController struct {
 	useCase GitHubUseCase
 	// caches は、リポジトリの控え。
 	caches GitHubCacheUseCase
+	// baseDomain は、公開するホスト名の後ろ(画面の入力欄の後ろに出す)。
+	baseDomain string
 }
 
 // NewGitHubController は、GitHubController を作る。
@@ -50,12 +52,13 @@ type GitHubController struct {
 // 引数:
 //   - useCase: 処理の本体。
 //   - caches: リポジトリの控え。
+//   - baseDomain: 公開するホスト名の後ろ。
 //
 // 戻り値:
 //   - 作った GitHubController。
-func NewGitHubController(useCase GitHubUseCase, caches GitHubCacheUseCase) *GitHubController {
+func NewGitHubController(useCase GitHubUseCase, caches GitHubCacheUseCase, baseDomain string) *GitHubController {
 	// 処理を持たせて返す。
-	return &GitHubController{useCase: useCase, caches: caches}
+	return &GitHubController{useCase: useCase, caches: caches, baseDomain: baseDomain}
 }
 
 // loginUserID は、ログインした利用者の ID を返す。このコンテナの認証は、ログインの access token だけを通すので、
@@ -79,6 +82,8 @@ type githubStatusResponse struct {
 	Connected bool `json:"connected"`
 	// Login は、アカウント名。
 	Login string `json:"login"`
+	// BaseDomain は、公開するホスト名の後ろ。
+	BaseDomain string `json:"baseDomain"`
 }
 
 // githubURLResponse は、移動先の応答。
@@ -161,7 +166,7 @@ func (githubController *GitHubController) Status(echoContext *echo.Context) erro
 	if statusError != nil {
 		return statusError
 	}
-	return echoContext.JSON(http.StatusOK, githubStatusResponse{Available: status.Available, Connected: status.Connected, Login: status.Login})
+	return echoContext.JSON(http.StatusOK, githubStatusResponse{Available: status.Available, Connected: status.Connected, Login: status.Login, BaseDomain: githubController.baseDomain})
 }
 
 // Authorize は、POST /github/authorize のハンドラー。

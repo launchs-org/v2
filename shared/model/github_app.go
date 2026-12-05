@@ -58,6 +58,12 @@ type GitHubApp struct {
 	Port int `gorm:"column:port"`
 	// AutoUpdate は、push のたびに反映するか。
 	AutoUpdate bool `gorm:"column:auto_update"`
+	// Options は、任意の設定(GitHubAppOptions の JSON)。起動を始めたら、空にする。
+	Options datatypes.JSON `gorm:"column:options"`
+	// Subdomain は、独自の名前。指定が無ければ空。
+	Subdomain string `gorm:"column:subdomain"`
+	// DomainError は、独自の名前を設定できなかった理由。
+	DomainError string `gorm:"column:domain_error"`
 	// Status は、GitHubAppStatus... のどれか。
 	Status string `gorm:"column:status"`
 	// FailedStage は、失敗した段階(失敗でなければ空)。

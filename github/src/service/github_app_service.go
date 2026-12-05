@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -11,6 +12,8 @@ import (
 	"launchs/shared/apperror"
 	"launchs/shared/github"
 	"launchs/shared/model"
+	"launchs/shared/template"
+	"launchs/shared/templateplan"
 )
 
 // buildStartDelay は、ビルドを頼んでから、最初に見回るまでの時間。
@@ -63,6 +66,34 @@ type CreateAppInput struct {
 	Port int
 	// AutoUpdate は、push のたびに反映するか。
 	AutoUpdate bool
+	// Options は、任意の設定。
+	Options model.GitHubAppOptions
+	// Subdomain は、独自の名前(<名前>-run.<ベースドメイン>)。空なら付けない。
+	Subdomain string
+}
+
+// PlanBuilder は、アプリの部品の計画を作る。
+type PlanBuilder interface {
+	// Build は、計画を返す。
+	Build(app model.GitHubApp, projectName string, commit string, hosts []string) (templateplan.Plan, error)
+}
+
+// HostnameChecker は、ホスト名の重なりを調べる。
+type HostnameChecker interface {
+	// HostnameTaken は、使われているかを返す。
+	HostnameTaken(requestContext context.Context, hostname string) (bool, error)
+}
+
+// Settings は、アプリの作成に使う、サーバーの設定。
+type Settings struct {
+	// Planner は、計画の組み立て。
+	Planner PlanBuilder
+	// Hostnames は、ホスト名の重なりの確認。
+	Hostnames HostnameChecker
+	// BaseDomain は、公開するホスト名の後ろ。
+	BaseDomain string
+	// MaxVolumeSizeMB は、ボリューム 1 つの大きさの上限。
+	MaxVolumeSizeMB int
 }
 
 // GitHubAppService は、GitHub のリポジトリからアプリを作り、一覧・変更・削除を行う。
@@ -76,6 +107,8 @@ type GitHubAppService struct {
 	projects ProjectReader
 	// quotas は、上限と使用量の読み取り。
 	quotas QuotaReader
+	// settings は、サーバーの設定。
+	settings Settings
 }
 
 // NewGitHubAppService は、GitHubAppService を作る。
@@ -88,9 +121,9 @@ type GitHubAppService struct {
 //
 // 戻り値:
 //   - 作った GitHubAppService。
-func NewGitHubAppService(connections *GitHubService, apps GitHubAppStore, projects ProjectReader, quotas QuotaReader) *GitHubAppService {
+func NewGitHubAppService(connections *GitHubService, apps GitHubAppStore, projects ProjectReader, quotas QuotaReader, settings Settings) *GitHubAppService {
 	// 依存するものを持たせて返す。
-	return &GitHubAppService{connections: connections, apps: apps, projects: projects, quotas: quotas}
+	return &GitHubAppService{connections: connections, apps: apps, projects: projects, quotas: quotas, settings: settings}
 }
 
 // publish は、workflow をリポジトリにコミットする。
@@ -150,12 +183,28 @@ func (appService *GitHubAppService) Create(requestContext context.Context, userI
 	if project.Status != model.ProjectStatusActive {
 		return model.GitHubApp{}, apperror.New(apperror.KindConflict, "このプロジェクトには、いま作れません")
 	}
-	// ビルドを待たせてから断らないよう、上限は先に確かめる。
+	// 任意の設定を確かめる。
+	if optionsError := input.Options.Validate(appService.settings.MaxVolumeSizeMB); optionsError != nil {
+		return model.GitHubApp{}, optionsError
+	}
+	subdomain, subdomainError := appService.subdomain(requestContext, input)
+	if subdomainError != nil {
+		return model.GitHubApp{}, subdomainError
+	}
+	encodedOptions, encodeError := json.Marshal(input.Options)
+	if encodeError != nil {
+		return model.GitHubApp{}, encodeError
+	}
+	// ビルドを待たせてから断らないよう、作る部品全体で、上限を先に確かめる。
+	draft, draftError := appService.settings.Planner.Build(model.GitHubApp{Spec: input.Spec, Port: input.Port, Options: datatypes.JSON(encodedOptions)}, project.Name, "draft", nil)
+	if draftError != nil {
+		return model.GitHubApp{}, draftError
+	}
 	limits, usage, quotaError := appService.quotas.Get(requestContext, userID)
 	if quotaError != nil {
 		return model.GitHubApp{}, quotaError
 	}
-	if batchError := limits.CheckBatch(usage, model.BatchNeeds{DeploysBySpec: map[string]int{input.Spec: 1}}); batchError != nil {
+	if batchError := limits.CheckBatch(usage, template.Needs(draft)); batchError != nil {
 		return model.GitHubApp{}, batchError
 	}
 	// 対象のリポジトリを確かめる。
@@ -174,7 +223,7 @@ func (appService *GitHubAppService) Create(requestContext context.Context, userI
 	now := appService.connections.now()
 	app := model.GitHubApp{ID: model.GitHubAppIDPrefix + uuid.NewString(), UserID: userID, ProjectID: project.ID, Repository: repository.FullName, RepositoryID: repository.ID,
 		ImageName: repository.ImageName(), Method: string(input.Choice.Method), Context: input.Choice.Context, Dockerfile: input.Choice.Dockerfile, Spec: input.Spec, Port: input.Port,
-		AutoUpdate: input.AutoUpdate, BuildSteps: datatypes.JSON("[]"), NextCheckAt: now.Add(buildStartDelay)}
+		AutoUpdate: input.AutoUpdate, Options: datatypes.JSON(encodedOptions), Subdomain: subdomain, BuildSteps: datatypes.JSON("[]"), NextCheckAt: now.Add(buildStartDelay)}
 	app.StartBuild(now)
 	if createError := appService.apps.Create(requestContext, &app); createError != nil {
 		return model.GitHubApp{}, createError
@@ -184,6 +233,37 @@ func (appService *GitHubAppService) Create(requestContext context.Context, userI
 		return model.GitHubApp{}, errors.Join(publishError, appService.apps.Delete(context.WithoutCancel(requestContext), userID, app.ID))
 	}
 	return app, nil
+}
+
+// subdomain は、独自の名前を整えて、使えるかを確かめる。
+//
+// 引数:
+//   - requestContext: キャンセルや期限を伝える context。
+//   - input: 作成の内容。
+//
+// 戻り値:
+//   - 整えた名前(指定が無ければ空)、不正か使われていればエラー。
+func (appService *GitHubAppService) subdomain(requestContext context.Context, input CreateAppInput) (string, error) {
+	// 指定が無ければ、何もしない。
+	name := model.NormalizeHostname(input.Subdomain)
+	if name == "" {
+		return "", nil
+	}
+	if input.Port == 0 {
+		return "", apperror.New(apperror.KindInvalidRequest, "独自の名前は、公開するときだけ使えます")
+	}
+	if validateError := model.ValidateSubdomain(name); validateError != nil {
+		return "", validateError
+	}
+	// 使われている名前は、ビルドの前に断る。
+	taken, takenError := appService.settings.Hostnames.HostnameTaken(requestContext, name+model.CustomSubdomainSuffix+"."+appService.settings.BaseDomain)
+	if takenError != nil {
+		return "", takenError
+	}
+	if taken {
+		return "", apperror.New(apperror.KindConflict, "その名前は、すでに使われています")
+	}
+	return name, nil
 }
 
 // Retry は、ビルドの段階で失敗したアプリの workflow を入れ直して、もう一度ビルドする。

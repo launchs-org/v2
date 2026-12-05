@@ -5,13 +5,17 @@ import useSWR from "swr"
 import { api, authenticatedFetcher } from "@/lib/api"
 import { KindIcon } from "@/components/kind-icon"
 import { GitHubProgress } from "@/components/github/github-progress"
-import { CACHE_POLL_MS, messageOf, rememberWizard, type GitHubApp, type GitHubRepositories, type GitHubSource, type GitHubStatus } from "@/lib/github"
+import { CACHE_POLL_MS, DATABASE_CHOICES, messageOf, rememberWizard, type GitHubApp, type GitHubRepositories, type GitHubSource, type GitHubStatus } from "@/lib/github"
 import { SPEC_CHOICES, validatePort } from "@/lib/wizard"
+import { parseDotenv } from "@/lib/dotenv"
 import type { Nav } from "@/lib/nav"
 import type { Project, QuotaResponse } from "@/lib/types"
 
 /** 入力のステップの名前。 */
-const STEP_LABELS = ["リポジトリ", "中身", "公開", "確認"]
+const STEP_LABELS = ["リポジトリ", "中身", "公開", "追加(任意)", "確認"]
+
+/** 確認のステップの番号。 */
+const LAST_STEP = STEP_LABELS.length - 1
 
 /** 推測できないときの、既定のポート。 */
 const DEFAULT_PORT = 8080
@@ -27,7 +31,7 @@ function folderOf(path: string): string {
 }
 
 /**
- * GitHub のリポジトリから作るウィザード。リポジトリ → 中身 → 公開 → 確認の順に選び、あとはサーバーが進める。
+ * GitHub のリポジトリから作るウィザード。リポジトリ → 中身 → 公開 → 追加(任意) → 確認の順に選び、あとはサーバーが進める。
  *
  * @param props.project 作る先のプロジェクト。
  * @param props.nav 画面の切り替え。
@@ -45,6 +49,15 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
   const [portText, setPortText] = useState("")
   const [spec, setSpec] = useState<"small" | "medium" | "large">("small")
   const [autoUpdate, setAutoUpdate] = useState(true)
+  const [subdomain, setSubdomain] = useState("")
+  const [database, setDatabase] = useState("")
+  const [databaseStorage, setDatabaseStorage] = useState("")
+  const [useStorage, setUseStorage] = useState(false)
+  const [mountPath, setMountPath] = useState("/data")
+  const [mountSize, setMountSize] = useState("1024")
+  const [envText, setEnvText] = useState("")
+  const [command, setCommand] = useState("")
+  const [argsText, setArgsText] = useState("")
   const [appId, setAppId] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -82,6 +95,10 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
   const guessedPort = (selectedMethod === "dockerfile" && source.data?.ports[selectedDockerfile]) || DEFAULT_PORT
   const port = portText || String(guessedPort)
   const specQuota = quota?.deploysBySpec?.[spec]
+  const databaseChoice = DATABASE_CHOICES.find((choice) => choice.value === database) ?? DATABASE_CHOICES[0]
+  const env = parseDotenv(envText)
+  const envCount = env.entries.length
+  const args = argsText.split("\n").map((line) => line.trim()).filter((line) => line !== "")
   const full = (specQuota !== undefined && specQuota.used >= specQuota.limit) || (quota?.deploys !== undefined && quota.deploys.used >= quota.deploys.limit)
 
   /** GitHub の許可の画面に移る(戻ったら、このウィザードを開き直す)。 */
@@ -125,9 +142,11 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
 
   /** 「次へ」が押されたとき。 */
   function next() {
-    const problem = step === 2 && expose ? validatePort(port) : null
+    let problem = step === 2 && expose ? validatePort(port) : null
+    if (step === 3 && useStorage && !mountPath.startsWith("/")) problem = "保存するフォルダーは、/ で始めてください"
+    if (step === 3 && env.problems.length) problem = `環境変数を読めません: ${env.problems[0]}`
     setError(problem ?? "")
-    if (problem === null) setStep((current) => Math.min(3, current + 1))
+    if (problem === null) setStep((current) => Math.min(LAST_STEP, current + 1))
   }
 
   /** 「公開する」が押されたとき: アプリを作る。以降は、サーバーが進める。 */
@@ -138,6 +157,10 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
       const app = await api.post<GitHubApp>("/api/v1/github/apps", {
         projectId: project.projectId, repository, method: selectedMethod, context: selectedFolder,
         dockerfile: selectedMethod === "dockerfile" ? selectedDockerfile : "", spec, port: expose ? Number(port) : 0, autoUpdate,
+        subdomain: expose ? subdomain.trim() : "",
+        database, databaseStorageMB: database && databaseStorage ? Number(databaseStorage) : 0,
+        mountPath: useStorage ? mountPath.trim() : "", mountSizeMB: useStorage ? Number(mountSize) : 0,
+        env: Object.fromEntries(env.entries), command: command.trim(), args,
       })
       setAppId(app.appId)
     } catch (caught) {
@@ -255,6 +278,15 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                     <span className="grow"><b>インターネットに公開する</b><span className="mut" style={{ display: "block", fontSize: 13 }}>URL を発行します。</span></span>
                   </label>
                   {expose && <label className="lbl">アプリが待ち受けているポート<input className="inp mono" inputMode="numeric" value={port} onChange={(event) => setPortText(event.target.value)} style={{ maxWidth: 160 }} aria-invalid={error !== ""} /></label>}
+                  {expose && (
+                    <label className="lbl">好きな名前の URL(任意)
+                      <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+                        <input className="inp mono" value={subdomain} onChange={(event) => setSubdomain(event.target.value)} placeholder="myapp" style={{ maxWidth: 220 }} />
+                        <span className="mono mut">-run.{status.data?.baseDomain}</span>
+                      </span>
+                      <span className="faint" style={{ fontSize: 12 }}>空なら、自動で決まった URL だけになります。</span>
+                    </label>
+                  )}
                   <div className="grid g3" role="radiogroup" aria-label="大きさ">
                     {SPEC_CHOICES.map((choice) => (
                       <button key={choice.name} type="button" role="radio" aria-checked={spec === choice.name} className={`opt ${spec === choice.name ? "on" : ""}`} onClick={() => setSpec(choice.name)} style={{ flexDirection: "column", alignItems: "flex-start", gap: 4, padding: 14, minHeight: 90, height: "auto" }}>
@@ -270,8 +302,52 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                 </>
               )}
 
-              {/* 4. 確認 */}
+              {/* 4. 追加(任意) */}
               {step === 3 && (
+                <>
+                  <div className="mut">必要なものだけを開いてください。何も指定しないなら、「次へ」を押します。</div>
+                  <details open={database !== ""}>
+                    <summary style={{ cursor: "pointer" }}><b>データベース</b> <span className="mut">{database ? databaseChoice.label : "なし"}</span></summary>
+                    <div className="col" style={{ gap: 10, paddingTop: 10 }}>
+                      <div className="row" style={{ gap: 16, flexWrap: "wrap" }} role="radiogroup" aria-label="データベース">
+                        {DATABASE_CHOICES.map((choice) => <label key={choice.value} className="row" style={{ gap: 6 }}><input type="radio" name="database" checked={database === choice.value} onChange={() => { setDatabase(choice.value); setDatabaseStorage("") }} />{choice.label}</label>)}
+                      </div>
+                      {database && (
+                        <>
+                          <label className="lbl">データの大きさ(MB)<input className="inp mono" inputMode="numeric" value={databaseStorage || String(databaseChoice.storageMB)} onChange={(event) => setDatabaseStorage(event.target.value)} style={{ maxWidth: 160 }} /></label>
+                          <div className="faint" style={{ fontSize: 12.5 }}>接続先は、環境変数 <span className="mono">{databaseChoice.key}</span> でアプリに渡します。password は自動で作ります。デプロイ(medium)とボリュームを、1 つずつ使います。</div>
+                        </>
+                      )}
+                    </div>
+                  </details>
+                  <details open={useStorage}>
+                    <summary style={{ cursor: "pointer" }}><b>消えない保存先</b> <span className="mut">{useStorage ? mountPath : "なし"}</span></summary>
+                    <div className="col" style={{ gap: 10, paddingTop: 10 }}>
+                      <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={useStorage} onChange={(event) => setUseStorage(event.target.checked)} />ファイルを残すフォルダーを作る</label>
+                      {useStorage && (
+                        <>
+                          <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+                            <label className="lbl grow">フォルダー(コンテナの中の場所)<input className="inp mono" value={mountPath} onChange={(event) => setMountPath(event.target.value)} /></label>
+                            <label className="lbl">大きさ(MB)<input className="inp mono" inputMode="numeric" value={mountSize} onChange={(event) => setMountSize(event.target.value)} style={{ maxWidth: 140 }} /></label>
+                          </div>
+                          <div className="faint" style={{ fontSize: 12.5 }}>このフォルダーに書いたファイルは、再起動や更新をしても残ります。イメージに元々あった中身は、見えなくなります。</div>
+                        </>
+                      )}
+                    </div>
+                  </details>
+                  <details open={envText !== "" || command !== "" || argsText !== ""}>
+                    <summary style={{ cursor: "pointer" }}><b>起動設定</b> <span className="mut">{envCount ? `環境変数 ${envCount} 件` : command || args.length ? "指定あり" : "イメージのまま"}</span></summary>
+                    <div className="col" style={{ gap: 10, paddingTop: 10 }}>
+                      <label className="lbl">環境変数(1 行に 1 つ。.env の書き方)<textarea className="inp mono" rows={5} value={envText} onChange={(event) => setEnvText(event.target.value)} placeholder={"KEY=value\nNODE_ENV=production"} /></label>
+                      <label className="lbl">起動コマンド<input className="inp mono" value={command} onChange={(event) => setCommand(event.target.value)} placeholder="空なら、イメージの既定" /></label>
+                      <label className="lbl">起動引数(1 行に 1 つ)<textarea className="inp mono" rows={3} value={argsText} onChange={(event) => setArgsText(event.target.value)} /></label>
+                    </div>
+                  </details>
+                </>
+              )}
+
+              {/* 5. 確認 */}
+              {step === LAST_STEP && (
                 <>
                   <dl className="kv card pad" style={{ margin: 0 }}>
                     <div><dt>リポジトリ</dt><dd className="mono">{repository}</dd></div>
@@ -279,6 +355,11 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                     <div><dt>公開</dt><dd>{expose ? `する(ポート ${port})` : "しない"}</dd></div>
                     <div><dt>大きさ</dt><dd>{spec}</dd></div>
                     <div><dt>自動で更新</dt><dd>{autoUpdate ? "する" : "しない"}</dd></div>
+                    {expose && subdomain.trim() && <div><dt>好きな名前の URL</dt><dd className="mono">{subdomain.trim()}-run.{status.data?.baseDomain}</dd></div>}
+                    {database && <div><dt>データベース</dt><dd>{databaseChoice.label}</dd></div>}
+                    {useStorage && <div><dt>消えない保存先</dt><dd className="mono">{mountPath}({mountSize} MB)</dd></div>}
+                    {envCount > 0 && <div><dt>環境変数</dt><dd>{envCount} 件</dd></div>}
+                    {(command.trim() || args.length > 0) && <div><dt>起動コマンド</dt><dd className="mono">{[command.trim(), ...args].filter(Boolean).join(" ")}</dd></div>}
                   </dl>
                   <div className="card pad" style={{ fontSize: 13 }}>
                     「公開する」を押すと、次のことが起きます。
@@ -295,8 +376,8 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
 
             <div className="row" style={{ justifyContent: "flex-end" }}>
               <button className="btn" type="button" onClick={() => { setError(""); step === 0 ? onClose() : setStep(step - 1) }}>{step === 0 ? "キャンセル" : "戻る"}</button>
-              {step > 0 && step < 3 && <button className="btn primary" type="button" onClick={next} disabled={step === 1 && !sourceReady}>次へ</button>}
-              {step === 3 && <button className="btn primary" type="button" onClick={() => void create()} disabled={busy}>{busy ? "準備しています…" : "公開する"}</button>}
+              {step > 0 && step < LAST_STEP && <button className="btn primary" type="button" onClick={next} disabled={step === 1 && !sourceReady}>次へ</button>}
+              {step === LAST_STEP && <button className="btn primary" type="button" onClick={() => void create()} disabled={busy}>{busy ? "準備しています…" : "公開する"}</button>}
             </div>
           </>
         )}

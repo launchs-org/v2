@@ -414,7 +414,7 @@ export async function mockRequest<T>(path: string, method: string, body?: unknow
   } else if (segments[0] === "api" && segments[1] === "v1") {
     if (segments[2] === "github" && segments.length === 3 && method === "GET") {
       // 見せかけのモードでは、GitHub は使えないことにする。
-      result = { available: false, connected: false, login: "" }
+      result = { available: false, connected: false, login: "", baseDomain: "" }
     } else if (segments[2] === "github" && segments[3] === "apps" && segments.length === 4 && method === "GET") {
       result = { apps: [] }
     } else if (segments[2] === "account" && segments[3] === "google-drive") {
