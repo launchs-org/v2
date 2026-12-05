@@ -245,7 +245,7 @@ export function TasksView({ project, projects, refreshInterval, nav }: TasksView
           {kindOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
         <div className="grow" />
-        {(data?.counts.running ?? 0) > 0 && <span className="row" style={{ gap: 6, color: "var(--fgColor-accent)", fontSize: 12.5 }}><span className="spinner" aria-hidden />実行中 {data?.counts.running} 件</span>}
+        {(data?.counts.running ?? 0) > 0 && <span className="row" style={{ gap: 6, color: "var(--cs-accent)", fontSize: 12.5 }}><span className="spinner" aria-hidden />実行中 {data?.counts.running} 件</span>}
         <span className="faint mono" style={{ fontSize: 12.5 }}>{rows.length} 件</span>
         <button className="btn sm" type="button" disabled={isValidating} onClick={() => { setOlder([]); setCursor(undefined); void mutate() }}>{isValidating ? "更新中…" : "↻ 更新"}</button>
       </div>

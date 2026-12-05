@@ -1,10 +1,8 @@
 import type { Metadata, Viewport } from "next"
-// Primer(GitHub のデザインシステム)の色、角丸、影の定義。
-import "@primer/primitives/dist/css/functional/themes/light.css"
-import "@primer/primitives/dist/css/functional/size/border.css"
-import "@primer/primitives/dist/css/functional/size/radius.css"
-import "@primer/primitives/dist/css/functional/size/size.css"
+// Cloudscape(AWS のデザインシステム)の、書体と基本の見た目。
+import "@cloudscape-design/global-styles/index.css"
 import "./globals.css"
+import { themeVariables } from "@/lib/theme"
 
 export const metadata: Metadata = {
   title: "Launchs — Container Platform",
@@ -16,12 +14,13 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#F6F8FA",
+  themeColor: "#0F141A",
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // デザイントークンから作った色の変数は、html に置いて、全体で使う。
   return (
-    <html lang="ja" data-color-mode="light" data-light-theme="light">
+    <html lang="ja" style={themeVariables as React.CSSProperties}>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />

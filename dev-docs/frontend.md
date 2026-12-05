@@ -14,12 +14,15 @@ Next.js + React + TypeScript。画面は v0 で作ったものを土台にして
 - ログインとサインアップは、人間であることの確認(Turnstile)に対応(`GET /auth/config` のサイトキー)。
 - 画面は、開いている間、5 秒ごとに自動で更新する(右上の一時停止と更新のボタン)。
 
-## 見た目(GitHub 風)
-- GitHub のデザイン(Primer)に合わせる。色、角丸、大きさは `@primer/primitives` の CSS 変数(`app/globals.css` の `.app` の変数に対応づける)、アイコンは `@primer/octicons-react`。**`@primer/react` は使っていない**。ライトテーマだけ(`app/layout.tsx` の `html` の `data-color-mode` と `data-light-theme` が必要)。GitHub のロゴや名前は使わない(ロゴは `components/logo.tsx`)。
-- 上部は 2 段(パンくずと操作、その下にタブ)。プロジェクトの検索と作成は、プロジェクト一覧の画面の中にある。
+## 見た目(AWS のコンソール風)
+- AWS のデザインシステム Cloudscape(Apache-2.0)を使う。外枠(`TopNavigation`、`SideNavigation`、`BreadcrumbGroup`)、ログイン、プロジェクト一覧(`Table`)、クォータ、状態の表示(`StatusIndicator`)は、`@cloudscape-design/components` の部品。
+- そのほかの画面は、自前の部品のまま、色と角丸だけを `@cloudscape-design/design-tokens` に合わせる。`lib/theme.ts` が `--cs-*` の変数にして `html` に置き、`app/globals.css` はそれを参照する。
+- `next.config.mjs` の `transpilePackages` が必要。`Button` は既定で送信ボタンになるので、フォームの中で送信しないものは `formAction="none"` を付ける。
+- ライトテーマだけ。AWS のロゴや名前は使わない。画面の移動は左のメニュー(狭い画面では、本体の上の開閉ボタンで出す)。
+- GitHub 風の版は、ブランチ `feature/github-style-ui` に残してある。
 
 ## ConfigMap の画面(dev-docs/configmap.md の段階 3)
-- 上のバーの「ConfigMap」タブ(`components/views/configmaps-view.tsx`): 一覧と編集。ファイルは、アップロード(複数、ドラッグアンドドロップ。UTF-8 で NUL を含まなければテキスト、それ以外はバイナリ=base64)か、「+ 書いて追加」で足す。テキストは、その場で編集でき、バイナリは、差し替えとダウンロードだけ。保存すると、新しい版ができる(同じ中身なら増えない)。版の一覧から、古い版を読み取り専用で見て、「この版の内容で、下書きを置き換える」で戻せる。使っているデプロイの一覧が出て、使用中は削除できない。
+- 左のメニューの「ConfigMap」(`components/views/configmaps-view.tsx`): 一覧と編集。ファイルは、アップロード(複数、ドラッグアンドドロップ。UTF-8 で NUL を含まなければテキスト、それ以外はバイナリ=base64)か、「+ 書いて追加」で足す。テキストは、その場で編集でき、バイナリは、差し替えとダウンロードだけ。保存すると、新しい版ができる(同じ中身なら増えない)。版の一覧から、古い版を読み取り専用で見て、「この版の内容で、下書きを置き換える」で戻せる。使っているデプロイの一覧が出て、使用中は削除できない。
 - deploy のパネルの「ConfigMap」タブ(`components/panels/configmap-mounts-tab.tsx`): ConfigMap とファイルを選び、マウント先のパスと権限(mode)を入れる。「全ファイルを、ディレクトリに追加」もある。ConfigMap を編集しても、deploy には届かない(版を固定)。「新しい版あり」が出たら、「最新にする」→「保存」→「反映」。未反映の変更は、上のバーの「反映待ち」にも出る。
 - 上限の検査(保存する大きさの合計 1 MiB、50 ファイル、ファイル名、パス、mode)は、`lib/configmap-files.ts` に、バックエンドと同じ規則で持つ(送る前に止める)。ConfigMap の中身は大きい(最大 1 MiB)ので、自動更新の対象にしていない(保存したときと、開いたときだけ取る)。
 - 見せかけのデータ(`lib/mock-api.ts`)にも、同じ形を足してある。

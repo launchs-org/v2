@@ -6,7 +6,15 @@ import Script from "next/script"
 import useSWR from "swr"
 import { publicFetcher } from "@/lib/api"
 import type { AuthConfig } from "@/lib/types"
-import { Logo } from "@/components/logo"
+import Alert from "@cloudscape-design/components/alert"
+import Button from "@cloudscape-design/components/button"
+import Container from "@cloudscape-design/components/container"
+import Form from "@cloudscape-design/components/form"
+import FormField from "@cloudscape-design/components/form-field"
+import Header from "@cloudscape-design/components/header"
+import Input from "@cloudscape-design/components/input"
+import Link from "@cloudscape-design/components/link"
+import SpaceBetween from "@cloudscape-design/components/space-between"
 
 declare global {
   interface Window {
@@ -33,7 +41,7 @@ type LoginScreenProps = {
 }
 
 /**
- * ログインとサインアップの画面(GitHub のサインインのように、中央に 1 列)。
+ * ログインとサインアップの画面(Cloudscape の部品で、中央に 1 列)。
  * 人間であることの確認(Turnstile)が有効なときは、ウィジェットを出す。
  *
  * @param props.onSubmit 送信されたとき(ログインかサインアップかを含む)。
@@ -75,41 +83,57 @@ export function LoginScreen({ onSubmit, loading, error, adminOnly = false }: Log
     }
   }
 
+  // 送信できない状態(送信中、確認の設定が無い、確認がまだ)。
+  const blocked = loading || challengeUnavailable || (turnstileEnabled && !turnstileToken)
+  // 画面の見出し。
+  const title = adminOnly ? "Launchs の管理画面" : mode === "login" ? "Launchs にログイン" : "Launchs のアカウントを作成"
+
   return (
     <div className="app">
       {turnstileEnabled && <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onLoad={mountTurnstile} />}
-      <div className="login">
-        <div className="login-head">
-          <Logo size={48} />
-          <h1>{adminOnly ? "Launchs の管理画面" : mode === "login" ? "Launchs にログイン" : "Launchs のアカウントを作成"}</h1>
-          <div className="faint" style={{ fontSize: 13 }}>{adminOnly ? "管理者のアカウントでログインしてください。" : "デプロイを、もっと簡単に。"}</div>
-        </div>
-        <form className="login-box" onSubmit={handleSubmit}>
-            <label className="lbl">ユーザー名<input className="inp" type="text" autoComplete="username" autoCapitalize="none" value={userName} onChange={(event) => setUserName(event.target.value)} placeholder="英数字とハイフン 1〜64文字" required /></label>
-            <label className="lbl">パスワード<input className="inp" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="12文字以上" required /></label>
-            {mode === "signup" && <label className="lbl">招待コード<input className="inp mono" type="text" value={invitationCode} onChange={(event) => setInvitationCode(event.target.value)} placeholder="招待制のときに必須" /></label>}
-            {turnstileEnabled && <div ref={captchaNode} />}
-            {challengeUnavailable && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>人間であることの確認の設定を取得できません。管理者にご確認ください。</div>}
-            {error && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>{error}</div>}
-            {/* 規約への同意の案内(ログインまたはサインアップした時点で、同意したものとみなす)。管理画面では出さない。 */}
-            {!adminOnly && <p className="faint" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.7 }}>
-              {mode === "login" ? "ログインすると" : "アカウントを作成すると"}、<a href={termsUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>利用規約</a>と<a href={privacyUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>プライバシーポリシー</a>に、同意したものとみなします。
-            </p>}
-            <button className="btn primary" type="submit" disabled={loading || challengeUnavailable || (turnstileEnabled && !turnstileToken)}>
-              {loading ? "処理しています…" : mode === "login" ? "ログイン" : "アカウントを作成"}
-            </button>
-        </form>
-        {!adminOnly && (
-          <div className="login-alt">
-            {mode === "login" ? "はじめてですか? " : "アカウントをお持ちですか? "}
-            <button className="lnk" type="button" onClick={() => setMode(mode === "login" ? "signup" : "login")}>{mode === "login" ? "アカウントを作成(サインアップ)" : "ログイン"}</button>
-          </div>
-        )}
-        <div className="login-foot">
-          {!adminOnly && <a href={docsUrl()} target="_blank" rel="noopener noreferrer">使い方のドキュメント</a>}
-          {adminOnly
-            ? <a href="/">← 通常のログインへ</a>
-            : <a href="/admin">管理者の方は、こちらからログイン</a>}
+      <div className="login-page">
+        <div className="login-column">
+          <SpaceBetween size="l">
+            <Header variant="h1" description={adminOnly ? "管理者のアカウントでログインしてください。" : "デプロイを、もっと簡単に。"}>{title}</Header>
+            <form onSubmit={handleSubmit}>
+              <Container>
+                <Form actions={<Button variant="primary" formAction="submit" loading={loading} disabled={blocked}>{mode === "login" ? "ログイン" : "アカウントを作成"}</Button>}>
+                  <SpaceBetween size="m">
+                    <FormField label="ユーザー名">
+                      <Input value={userName} onChange={({ detail }) => setUserName(detail.value)} autoComplete="username" placeholder="英数字とハイフン 1〜64文字" ariaRequired nativeInputAttributes={{ autoCapitalize: "none", required: true }} />
+                    </FormField>
+                    <FormField label="パスワード">
+                      <Input type="password" value={password} onChange={({ detail }) => setPassword(detail.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder="12文字以上" ariaRequired nativeInputAttributes={{ required: true }} />
+                    </FormField>
+                    {mode === "signup" && (
+                      <FormField label="招待コード">
+                        <Input value={invitationCode} onChange={({ detail }) => setInvitationCode(detail.value)} placeholder="招待制のときに必須" />
+                      </FormField>
+                    )}
+                    {turnstileEnabled && <div ref={captchaNode} />}
+                    {challengeUnavailable && <Alert type="error">人間であることの確認の設定を取得できません。管理者にご確認ください。</Alert>}
+                    {error && <Alert type="error">{error}</Alert>}
+                    {/* 規約への同意の案内(ログインまたはサインアップした時点で、同意したものとみなす)。管理画面では出さない。 */}
+                    {!adminOnly && <p className="faint" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.7 }}>
+                      {mode === "login" ? "ログインすると" : "アカウントを作成すると"}、<a href={termsUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>利用規約</a>と<a href={privacyUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>プライバシーポリシー</a>に、同意したものとみなします。
+                    </p>}
+                  </SpaceBetween>
+                </Form>
+              </Container>
+            </form>
+            {!adminOnly && (
+              <Container>
+                {mode === "login" ? "はじめてですか? " : "アカウントをお持ちですか? "}
+                <Button variant="inline-link" formAction="none" onClick={() => setMode(mode === "login" ? "signup" : "login")}>{mode === "login" ? "アカウントを作成(サインアップ)" : "ログイン"}</Button>
+              </Container>
+            )}
+            <SpaceBetween size="xs">
+              {!adminOnly && <Link href={docsUrl()} external externalIconAriaLabel="(新しいタブで開く)">使い方のドキュメント</Link>}
+              {adminOnly
+                ? <Link href="/">← 通常のログインへ</Link>
+                : <Link href="/admin">管理者の方は、こちらからログイン</Link>}
+            </SpaceBetween>
+          </SpaceBetween>
         </div>
       </div>
     </div>

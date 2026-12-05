@@ -1,12 +1,17 @@
 "use client"
 
 import useSWR from "swr"
+import Container from "@cloudscape-design/components/container"
+import Header from "@cloudscape-design/components/header"
+import KeyValuePairs from "@cloudscape-design/components/key-value-pairs"
+import ProgressBar from "@cloudscape-design/components/progress-bar"
+import SpaceBetween from "@cloudscape-design/components/space-between"
 import { authenticatedFetcher } from "@/lib/api"
 import type { QuotaResponse, QuotaUsage } from "@/lib/types"
 import { ErrorState, LoadingState } from "@/components/ui-kit"
 
 /**
- * 使用量のバー1本(8割を超えたら、橙にする)。
+ * 使用量のバー1本。
  *
  * @param props.label 項目名。
  * @param props.usage 使用量と上限。
@@ -15,12 +20,8 @@ import { ErrorState, LoadingState } from "@/components/ui-kit"
 function Meter({ label, usage, unit = "" }: { label: string; usage: QuotaUsage; unit?: string }) {
   // 上限が 0 のときは、割り算しない。
   const ratio = usage.limit > 0 ? Math.min(100, (usage.used / usage.limit) * 100) : 0
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <div className="row" style={{ justifyContent: "space-between" }}><span style={{ fontWeight: 500 }}>{label}</span><span className="mono mut">{usage.used.toLocaleString()}{unit} / {usage.limit.toLocaleString()}{unit}</span></div>
-      <div className={`meter ${ratio >= 80 ? "hot" : ""}`} role="progressbar" aria-label={label} aria-valuenow={usage.used} aria-valuemax={usage.limit}><i style={{ width: `${ratio}%` }} /></div>
-    </div>
-  )
+  // 使用量と上限は、バーの下に出す。
+  return <ProgressBar label={label} value={ratio} additionalInfo={`${usage.used.toLocaleString()}${unit} / ${usage.limit.toLocaleString()}${unit}`} />
 }
 
 /**
@@ -34,26 +35,29 @@ export function QuotaView({ refreshInterval }: { refreshInterval: number }) {
   if (!data) return <LoadingState />
   return (
     <div className="ws">
-      <h1 className="h1 disp" style={{ marginBottom: 16 }}>クォータ</h1>
-      <div className="grid g2">
-        <div className="card pad" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          <h2 className="h2">リソース</h2>
-          <Meter label="プロジェクト" usage={data.projects} />
-          <Meter label="デプロイ" usage={data.deploys} />
-          <Meter label="ボリューム" usage={data.volumes} />
-          <Meter label="ボリュームの合計容量" usage={data.volumeTotalMB} unit=" MB" />
-        </div>
-        <div className="col">
-          <div className="card pad" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-            <h2 className="h2">スペックごとのデプロイ</h2>
-            {Object.entries(data.deploysBySpec).map(([spec, usage]) => <Meter key={spec} label={spec} usage={usage} />)}
+      <SpaceBetween size="l">
+        <Header variant="h1">クォータ</Header>
+        <div className="grid g2">
+          <Container header={<Header variant="h2">リソース</Header>}>
+            <SpaceBetween size="m">
+              <Meter label="プロジェクト" usage={data.projects} />
+              <Meter label="デプロイ" usage={data.deploys} />
+              <Meter label="ボリューム" usage={data.volumes} />
+              <Meter label="ボリュームの合計容量" usage={data.volumeTotalMB} unit=" MB" />
+            </SpaceBetween>
+          </Container>
+          <div className="col">
+            <Container header={<Header variant="h2">スペックごとのデプロイ</Header>}>
+              <SpaceBetween size="m">
+                {Object.entries(data.deploysBySpec).map(([spec, usage]) => <Meter key={spec} label={spec} usage={usage} />)}
+              </SpaceBetween>
+            </Container>
+            <Container>
+              <KeyValuePairs columns={2} items={[{ label: "ボリューム 1つの上限", value: `${data.maxVolumeSizeMB.toLocaleString()} MB` }, { label: "レプリカの上限", value: String(data.maxReplicas) }]} />
+            </Container>
           </div>
-          <div className="card pad"><dl className="kv" style={{ margin: 0 }}>
-            <div><dt>ボリューム 1つの上限</dt><dd className="mono">{data.maxVolumeSizeMB.toLocaleString()} MB</dd></div>
-            <div><dt>レプリカの上限</dt><dd className="mono">{data.maxReplicas}</dd></div>
-          </dl></div>
         </div>
-      </div>
+      </SpaceBetween>
     </div>
   )
 }
