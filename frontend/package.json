@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
+    "@primer/octicons-react": "19.42.0",
+    "@primer/primitives": "11.10.0",
     "@xyflow/react": "13.0.1",
     "lucide-react": "^0.468.0",
     "monaco-editor": "0.52.2",

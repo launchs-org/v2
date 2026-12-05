@@ -11,6 +11,7 @@ import { AdminOverview } from "@/components/admin/admin-overview"
 import { AdminUsers } from "@/components/admin/admin-users"
 import { InvitationSection } from "@/components/invitation-section"
 import { LoginScreen, type LoginInput } from "@/components/login-screen"
+import { Logo } from "@/components/logo"
 import { ForcedPasswordScreen } from "@/components/password-change"
 import { ApiError, clearSessionTokens, restoreSession, signIn, signOut } from "@/lib/api"
 import type { User } from "@/lib/types"
@@ -114,9 +115,10 @@ export function AdminApp() {
     <div className="app">
       <div className="shell">
         <header className="topnav">
-          <span className="disp" style={{ fontSize: 18, fontWeight: 500 }}>Launchs 管理</span>
-          <div className="tabs" role="tablist" style={{ marginLeft: 8 }}>
-            {TABS.map((item) => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={`tab ${tab === item.key ? "on" : ""}`} onClick={() => { window.location.hash = item.key }}>{item.label}</button>)}
+          <Logo />
+          <span className="crumb strong">Launchs 管理</span>
+          <div className="tabs" role="tablist">
+            {TABS.map((item) => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={`tab ${tab === item.key ? "on" : ""}`} onClick={() => { window.location.hash = item.key }}><span className="tab-body">{item.label}</span></button>)}
           </div>
           <div className="grow" />
           <span className="faint" style={{ fontSize: 12.5 }}>{user.userName}</span>

@@ -6,6 +6,8 @@ import useSWR from "swr"
 import { authenticatedFetcher } from "@/lib/api"
 import { usePending } from "@/lib/pending"
 import { rememberedWizard } from "@/lib/github"
+import { BookIcon, ChecklistIcon, FileCodeIcon, GearIcon, GraphIcon, LogIcon, MeterIcon, PersonIcon, PulseIcon, RepoIcon, TagIcon, WorkflowIcon, type Icon } from "@primer/octicons-react"
+import { Logo } from "@/components/logo"
 import type { DeployTab, Nav, Selection, View } from "@/lib/nav"
 import type { Project, ProjectEventListResponse, ProjectListResponse, ProjectTaskListResponse, User } from "@/lib/types"
 import { useNarrow } from "@/lib/use-narrow"
@@ -34,13 +36,17 @@ const LAST_PROJECT_KEY = "launchs.lastProject"
 
 type ConsoleShellProps = { user: User; onLogout: () => Promise<void> }
 
-/** ロゴ(紫の角丸に、A)。 */
-function Logo() {
-  return <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--accent)" /><path d="M9 22l7-14 7 14M12.5 17h7" stroke="#fff" strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+/** タブの Octicon。 */
+const TAB_ICON: Record<View, Icon> = { projects: RepoIcon, quota: MeterIcon, account: PersonIcon, canvas: WorkflowIcon, configmaps: FileCodeIcon, tags: TagIcon, metrics: GraphIcon, tasks: ChecklistIcon, events: PulseIcon, logs: LogIcon, settings: GearIcon }
+
+/** タブの中身(Octicon と名前)。 */
+function TabLabel({ view, label }: { view: View; label: string }) {
+  const Octicon = TAB_ICON[view]
+  return <span className="tab-body"><Octicon size={16} />{label}</span>
 }
 
 /**
- * ログイン後の外枠(Railway 風)。上のバー(ロゴ、プロジェクトの切り替え、タブ、反映待ち、ユーザー)と、残りの全てを使う本体。
+ * ログイン後の外枠(GitHub 風)。上のバー(1 段目はロゴ、ユーザー / プロジェクト、操作。2 段目はタブ)と、残りの全てを使う本体。
  * 本体の既定は「構成図」(キャンバス)。カードを押すと、右にパネルが開く。
  *
  * @param props.user ログインしているユーザー。
@@ -59,8 +65,6 @@ export function ConsoleShell({ user, onLogout }: ConsoleShellProps) {
   const [deployTab, setDeployTab] = useState<DeployTab>("overview")
   const [wizardOpen, setWizardOpen] = useState(false)
   const [userMenu, setUserMenu] = useState(false)
-  const [search, setSearch] = useState("")
-  const [createTick, setCreateTick] = useState(0)
   const [polling, setPolling] = useState(true)
   const refreshInterval = polling ? 5000 : 0
   const { data, error, mutate } = useSWR<ProjectListResponse>("/api/v1/projects?limit=100", authenticatedFetcher, { refreshInterval, revalidateOnFocus: true, refreshWhenHidden: false })
@@ -100,7 +104,7 @@ export function ConsoleShell({ user, onLogout }: ConsoleShellProps) {
 
   // 画面を移る操作(各画面に渡す)。
   const nav: Nav = {
-    go: (next) => { setView(next); setSelection(null); setSearch("") },
+    go: (next) => { setView(next); setSelection(null) },
     select: (next) => { setView("canvas"); setSelection(next); if (next.kind === "deploy") setDeployTab(next.tab ?? "overview") },
     openDeploy: (id, tab = "overview") => { setView("canvas"); setSelection({ kind: "deploy", id }); setDeployTab(tab) },
     closePanel: () => setSelection(null),
@@ -115,29 +119,28 @@ export function ConsoleShell({ user, onLogout }: ConsoleShellProps) {
     <div className="app">
       <div className="shell">
         <header className="topnav">
-          <button className="btn ghost" type="button" style={{ padding: "0 4px", gap: 8 }} onClick={() => nav.go("projects")} aria-label="プロジェクト一覧へ"><Logo /><span className="disp" style={{ fontSize: 18, fontWeight: 500, color: "var(--text)" }}>Launchs</span></button>
+          <button className="btn ghost ico" type="button" onClick={() => nav.go("projects")} aria-label="プロジェクト一覧へ"><Logo /></button>
+          <button className={`crumb owner ${project ? "" : "strong"}`} type="button" onClick={() => nav.go("projects")} title="プロジェクト一覧">{user.userName}</button>
           {project && (
             <>
-              <button className="topnav-link" type="button" onClick={() => nav.go("projects")}>プロジェクト一覧</button>
-              <span className="faint" aria-hidden="true">/</span>
-              <select className="inp" style={{ width: "auto", minWidth: 160, maxWidth: 260, minHeight: 36, fontWeight: 500 }} value={project.projectId} onChange={(event) => { const next = projects.find((candidate) => candidate.projectId === event.target.value); if (next) nav.openProject(next) }} aria-label="プロジェクトを切り替え">
+              <span className="faint crumb-sep owner" aria-hidden="true">/</span>
+              <select className="inp crumb-select" value={project.projectId} onChange={(event) => { const next = projects.find((candidate) => candidate.projectId === event.target.value); if (next) nav.openProject(next) }} aria-label="プロジェクトを切り替え">
                 {projects.map((candidate) => <option key={candidate.projectId} value={candidate.projectId}>{candidate.name}</option>)}
               </select>
             </>
           )}
-          <div className="tabs" role="tablist" style={{ marginLeft: 8 }}>
+          <div className="tabs" role="tablist">
             {inProject
-              ? PROJECT_TABS.map((key) => <button key={key} type="button" role="tab" aria-selected={view === key} className={`tab ${view === key ? "on" : ""}`} onClick={() => nav.go(key)}>{key === "canvas" && narrow ? "リソース" : LABEL[key]}{key === "events" && project && <EventsTabBadge project={project} refreshInterval={refreshInterval} />}{key === "tasks" && project && <TasksTabBadge project={project} refreshInterval={refreshInterval} />}</button>)
-              : (["projects", "quota", "account"] as View[]).map((key) => <button key={key} type="button" role="tab" aria-selected={view === key} className={`tab ${view === key ? "on" : ""}`} onClick={() => nav.go(key)}>{LABEL[key]}</button>)}
+              ? PROJECT_TABS.map((key) => <button key={key} type="button" role="tab" aria-selected={view === key} className={`tab ${view === key ? "on" : ""}`} onClick={() => nav.go(key)}><TabLabel view={key} label={key === "canvas" && narrow ? "リソース" : LABEL[key]} />{key === "events" && project && <EventsTabBadge project={project} refreshInterval={refreshInterval} />}{key === "tasks" && project && <TasksTabBadge project={project} refreshInterval={refreshInterval} />}</button>)
+              : (["projects", "quota", "account"] as View[]).map((key) => <button key={key} type="button" role="tab" aria-selected={view === key} className={`tab ${view === key ? "on" : ""}`} onClick={() => nav.go(key)}><TabLabel view={key} label={LABEL[key]} />{key === "projects" && data && <span className="counter">{projects.length}</span>}</button>)}
           </div>
           <div className="grow" />
           {project && <TopPending project={project} refreshInterval={refreshInterval} nav={nav} />}
-          {view === "projects" && <><label className="srch" style={{ width: 240 }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="検索" aria-label="検索" /></label><button className="btn primary" type="button" onClick={() => setCreateTick((tick) => tick + 1)}>+ プロジェクトを作成</button></>}
           {/* 利用者向けのドキュメント(新しいタブで開く)。狭い画面では、ユーザーメニューに入れる */}
-          {!narrow && <a className="btn sm ghost" href={docsUrl()} target="_blank" rel="noopener noreferrer" title="使い方のドキュメントを、新しいタブで開く">ドキュメント</a>}
+          {!narrow && <a className="btn sm ghost" href={docsUrl()} target="_blank" rel="noopener noreferrer" title="使い方のドキュメントを、新しいタブで開く"><BookIcon size={16} />ドキュメント</a>}
           <button className="btn sm ghost" type="button" onClick={() => setPolling((current) => !current)} title="自動更新の切り替え"><span className={`badge ${polling ? "b-ok live" : "b-dim"}`}><i />{polling ? "自動更新" : "更新停止"}</span></button>
           <div style={{ position: "relative" }} data-user-menu>
-            <button className="btn ico ghost" type="button" onClick={() => setUserMenu((current) => !current)} aria-label="ユーザーメニュー" aria-expanded={userMenu}><span style={{ width: 32, height: 32, borderRadius: "50%", background: "var(--accent)", color: "var(--ink)", display: "grid", placeItems: "center", fontWeight: 500 }}>{user.userName.slice(0, 1).toUpperCase()}</span></button>
+            <button className="btn ico ghost" type="button" onClick={() => setUserMenu((current) => !current)} aria-label="ユーザーメニュー" aria-expanded={userMenu}><span className="avatar">{user.userName.slice(0, 1).toUpperCase()}</span></button>
             {userMenu && (
               <div className="addmenu" style={{ width: 220 }} role="menu" onClick={() => setUserMenu(false)}>
                 <div style={{ padding: "6px 10px", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis" }}>{user.userName}</div>
@@ -153,10 +156,10 @@ export function ConsoleShell({ user, onLogout }: ConsoleShellProps) {
 
         {error && !data && <div className="page"><ErrorState message="API に接続できません。" onRetry={() => void mutate()} /></div>}
         {!data && !error && <div className="page"><LoadingState /></div>}
-        {data && view === "projects" && <div className="page"><ProjectsView projects={projects} refreshInterval={refreshInterval} onRefresh={mutate} nav={nav} search={search} createTick={createTick} /></div>}
+        {data && view === "projects" && <div className="page"><ProjectsView projects={projects} refreshInterval={refreshInterval} onRefresh={mutate} nav={nav} /></div>}
         {data && view === "quota" && <div className="page"><QuotaView refreshInterval={refreshInterval} /></div>}
         {data && view === "account" && <div className="page"><AccountView user={user} refreshInterval={refreshInterval} onLogout={onLogout} /></div>}
-        {data && !project && PROJECT_TABS.includes(view) && <div className="page"><ProjectsView projects={projects} refreshInterval={refreshInterval} onRefresh={mutate} nav={nav} search="" createTick={0} /></div>}
+        {data && !project && PROJECT_TABS.includes(view) && <div className="page"><ProjectsView projects={projects} refreshInterval={refreshInterval} onRefresh={mutate} nav={nav} /></div>}
         {project && view === "canvas" && <CanvasView project={project} refreshInterval={refreshInterval} nav={nav} selection={selection} deployTab={deployTab} onDeployTabChange={setDeployTab} wizardOpen={wizardOpen} onWizardClose={() => setWizardOpen(false)} />}
         {project && view === "configmaps" && <div className="page"><ConfigMapsView project={project} refreshInterval={refreshInterval} nav={nav} /></div>}
         {project && view === "tags" && <div className="page"><TagsView project={project} refreshInterval={refreshInterval} nav={nav} /></div>}
@@ -182,7 +185,7 @@ function EventsTabBadge({ project, refreshInterval }: { project: Project; refres
   const since = Date.now() - 60 * 60 * 1000
   const recent = (data?.events ?? []).filter((event) => new Date(event.lastSeenAt).getTime() >= since).length
   if (recent === 0) return null
-  return <span className="cnt" style={{ marginLeft: 6, background: "#D9480F", color: "#fff", borderRadius: 4, font: "500 11px/1 Roboto, sans-serif", padding: "3px 6px" }} aria-label={`直近 1 時間の警告 ${recent} 件`}>{recent > 99 ? "99+" : recent}</span>
+  return <span className="counter warn" aria-label={`直近 1 時間の警告 ${recent} 件`}>{recent > 99 ? "99+" : recent}</span>
 }
 
 /** 「タスク」のタブの印。実行中があれば青、直近の失敗があれば橙の数を出す。 */
@@ -193,8 +196,8 @@ function TasksTabBadge({ project, refreshInterval }: { project: Project; refresh
   if (running === 0 && failed === 0) return null
   const failedFirst = failed > 0 && running === 0
   const count = failedFirst ? failed : running
-  // 実行中があれば、回転マークつきの青い数。なければ、失敗の数(橙)。
-  return <span className="cnt" style={{ marginLeft: 6, background: failedFirst ? "#D9480F" : "#1A73E8", color: "#fff", borderRadius: 4, font: "500 11px/1 Roboto, sans-serif", padding: "3px 6px", display: "inline-flex", alignItems: "center", gap: 4 }} aria-label={failedFirst ? `直近 24 時間の失敗 ${failed} 件` : `実行中 ${running} 件`}>{!failedFirst && <span className="spinner" aria-hidden style={{ width: 8, height: 8, borderWidth: 1.5 }} />}{count > 99 ? "99+" : count}</span>
+  // 実行中があれば、回転マークつきの青い数。なければ、失敗の数(黄)。
+  return <span className={`counter ${failedFirst ? "warn" : "run"}`} aria-label={failedFirst ? `直近 24 時間の失敗 ${failed} 件` : `実行中 ${running} 件`}>{!failedFirst && <span className="spinner" aria-hidden style={{ width: 8, height: 8, borderWidth: 1.5 }} />}{count > 99 ? "99+" : count}</span>
 }
 
 /** 上のバーの、反映待ち(プロジェクトごとに集計する)。 */

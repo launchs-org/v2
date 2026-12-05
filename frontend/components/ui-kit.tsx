@@ -77,7 +77,7 @@ export function LoadingState({ label = "読み込んでいます" }: { label?: s
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  return <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px", gap: 10 }}><AlertCircle size={15} />{message}{onRetry && <button className="btn sm" type="button" onClick={onRetry}>再試行</button>}</div>
+  return <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px", gap: 10 }}><AlertCircle size={15} />{message}{onRetry && <button className="btn sm" type="button" onClick={onRetry}>再試行</button>}</div>
 }
 
 export function Modal({ title, description, onClose, children, footer, wide = false }: { title: string; description?: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean }) {
@@ -138,7 +138,7 @@ export function ToastNotice({ message, type = "success", onDismiss }: { message:
     return () => window.clearTimeout(timer)
   }, [message, onDismiss])
   if (!message) return null
-  return <div className="toast" role={type === "error" ? "alert" : "status"} style={type === "error" ? { background: "#B3261E" } : undefined}>{type === "error" ? <AlertCircle size={16} /> : <Check size={16} />}<span>{message}</span><button className="btn sm ghost" type="button" onClick={onDismiss} style={{ color: "#fff" }}>閉じる</button></div>
+  return <div className="toast" role={type === "error" ? "alert" : "status"} style={type === "error" ? { background: "var(--bgColor-danger-emphasis)" } : undefined}>{type === "error" ? <AlertCircle size={16} /> : <Check size={16} />}<span>{message}</span><button className="btn sm ghost" type="button" onClick={onDismiss} style={{ color: "#fff" }}>閉じる</button></div>
 }
 
 export function formattedDate(value: string) {

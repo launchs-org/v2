@@ -6,6 +6,7 @@ import Script from "next/script"
 import useSWR from "swr"
 import { publicFetcher } from "@/lib/api"
 import type { AuthConfig } from "@/lib/types"
+import { Logo } from "@/components/logo"
 
 declare global {
   interface Window {
@@ -31,21 +32,8 @@ type LoginScreenProps = {
   adminOnly?: boolean
 }
 
-/** 左の、飾りのコード(モックと同じ)。 */
-const CODE_BG = `// app.js
-import express from "express";
-const app = express();
-app.get("/", (req, res) => {
-  res.send("Hello, Launchs!");
-});
-app.listen(8080);
-
-# main.py
-from flask import Flask
-app = Flask(__name__)`
-
 /**
- * ログインとサインアップの画面(左に飾り、右にフォーム。モックのデザイン)。
+ * ログインとサインアップの画面(GitHub のサインインのように、中央に 1 列)。
  * 人間であることの確認(Turnstile)が有効なときは、ウィジェットを出す。
  *
  * @param props.onSubmit 送信されたとき(ログインかサインアップかを含む)。
@@ -91,42 +79,37 @@ export function LoginScreen({ onSubmit, loading, error, adminOnly = false }: Log
     <div className="app">
       {turnstileEnabled && <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onLoad={mountTurnstile} />}
       <div className="login">
-        <div className="lhero" style={{ position: "relative", overflow: "hidden" }}>
-          <pre className="codebg" aria-hidden="true">{CODE_BG}</pre>
-          <div className="row" style={{ gap: 12 }}>
-            <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--accent)" /><path d="M9 22l7-14 7 14M12.5 17h7" stroke="#fff" strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            <span className="disp" style={{ fontSize: 22, fontWeight: 500 }}>Launchs</span>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <h1 className="disp" style={{ margin: 0, fontSize: "clamp(32px, 9vw, 56px)", lineHeight: 1.2, fontWeight: 500, letterSpacing: "-.02em" }}><span style={{ display: "block" }}>デプロイを、</span><span style={{ display: "block", color: "var(--accent)" }}>もっと簡単に。</span></h1>
-            <p style={{ margin: 0, fontSize: 20 }}>インフラの心配を、減らす。</p>
-          </div>
+        <div className="login-head">
+          <Logo size={48} />
+          <h1>{adminOnly ? "Launchs の管理画面" : mode === "login" ? "Launchs にログイン" : "Launchs のアカウントを作成"}</h1>
+          <div className="faint" style={{ fontSize: 13 }}>{adminOnly ? "管理者のアカウントでログインしてください。" : "デプロイを、もっと簡単に。"}</div>
         </div>
-        <div className="lform">
-          <form style={{ width: "min(400px,100%)", display: "flex", flexDirection: "column", gap: 18 }} onSubmit={handleSubmit}>
-            {adminOnly && <div><div className="disp" style={{ fontSize: 22 }}>管理画面</div><div className="faint" style={{ fontSize: 12.5 }}>管理者のアカウントでログインしてください。</div></div>}
-            {!adminOnly && <div className="seg" role="tablist">
-              <button type="button" role="tab" aria-selected={mode === "login"} className={mode === "login" ? "on" : ""} onClick={() => setMode("login")}>ログイン</button>
-              <button type="button" role="tab" aria-selected={mode === "signup"} className={mode === "signup" ? "on" : ""} onClick={() => setMode("signup")}>サインアップ</button>
-            </div>}
+        <form className="login-box" onSubmit={handleSubmit}>
             <label className="lbl">ユーザー名<input className="inp" type="text" autoComplete="username" autoCapitalize="none" value={userName} onChange={(event) => setUserName(event.target.value)} placeholder="英数字とハイフン 1〜64文字" required /></label>
             <label className="lbl">パスワード<input className="inp" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="12文字以上" required /></label>
             {mode === "signup" && <label className="lbl">招待コード<input className="inp mono" type="text" value={invitationCode} onChange={(event) => setInvitationCode(event.target.value)} placeholder="招待制のときに必須" /></label>}
             {turnstileEnabled && <div ref={captchaNode} />}
-            {challengeUnavailable && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>人間であることの確認の設定を取得できません。管理者にご確認ください。</div>}
-            {error && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>{error}</div>}
+            {challengeUnavailable && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>人間であることの確認の設定を取得できません。管理者にご確認ください。</div>}
+            {error && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>{error}</div>}
             {/* 規約への同意の案内(ログインまたはサインアップした時点で、同意したものとみなす)。管理画面では出さない。 */}
             {!adminOnly && <p className="faint" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.7 }}>
               {mode === "login" ? "ログインすると" : "アカウントを作成すると"}、<a href={termsUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>利用規約</a>と<a href={privacyUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>プライバシーポリシー</a>に、同意したものとみなします。
             </p>}
-            <button className="btn primary" type="submit" style={{ minHeight: 46 }} disabled={loading || challengeUnavailable || (turnstileEnabled && !turnstileToken)}>
+            <button className="btn primary" type="submit" disabled={loading || challengeUnavailable || (turnstileEnabled && !turnstileToken)}>
               {loading ? "処理しています…" : mode === "login" ? "ログイン" : "アカウントを作成"}
             </button>
-            {!adminOnly && <a className="faint" style={{ fontSize: 13, textAlign: "center" }} href={docsUrl()} target="_blank" rel="noopener noreferrer">使い方のドキュメント</a>}
-            {adminOnly
-              ? <a className="faint" style={{ fontSize: 13, textAlign: "center" }} href="/">← 通常のログインへ</a>
-              : <a className="faint" style={{ fontSize: 13, textAlign: "center" }} href="/admin">管理者の方は、こちらからログイン</a>}
-          </form>
+        </form>
+        {!adminOnly && (
+          <div className="login-alt">
+            {mode === "login" ? "はじめてですか? " : "アカウントをお持ちですか? "}
+            <button className="lnk" type="button" onClick={() => setMode(mode === "login" ? "signup" : "login")}>{mode === "login" ? "アカウントを作成(サインアップ)" : "ログイン"}</button>
+          </div>
+        )}
+        <div className="login-foot">
+          {!adminOnly && <a href={docsUrl()} target="_blank" rel="noopener noreferrer">使い方のドキュメント</a>}
+          {adminOnly
+            ? <a href="/">← 通常のログインへ</a>
+            : <a href="/admin">管理者の方は、こちらからログイン</a>}
         </div>
       </div>
     </div>
