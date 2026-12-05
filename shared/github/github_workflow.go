@@ -33,7 +33,8 @@ var ErrInvalidBuildChoice = errors.New("ビルドの方法の選択が、正し�
 var safePathPattern = regexp.MustCompile(`^[A-Za-z0-9._@+/ -]+$`)
 
 // unsafeBranchCharacters は、workflow の文字列に埋め込めないブランチ名の文字。
-const unsafeBranchCharacters = "\"'\\$`\n"
+// 引用符などに加え、branches の指定でパターンと解釈される文字(* ? [ ] ! +)も断る。
+const unsafeBranchCharacters = "\"'\\$`\n*?[]!+"
 
 // BuildChoice は、利用者が選んだ、ビルドの方法。
 type BuildChoice struct {
@@ -43,7 +44,27 @@ type BuildChoice struct {
 	Context string
 	// Dockerfile は、Method が Dockerfile のときの、ファイルのパス。
 	Dockerfile string
+	// NotifyBaseURL は、ビルドの終わりを知らせる launchs の公開 URL。空なら、知らせない。
+	NotifyBaseURL string
 }
+
+// notifyURLPattern は、workflow に埋め込んでも安全な、知らせ先の URL の形。
+var notifyURLPattern = regexp.MustCompile(`^https://[A-Za-z0-9.-]+(:[0-9]+)?$`)
+
+// idTokenPermission は、OIDC の token を求めるための権限。
+const idTokenPermission = "      id-token: write\n"
+
+// notifyStep は、ビルドの終わり(失敗も含む)を、秘密を置かずに、GitHub が署名した token を添えて知らせる工程。
+// 知らせに失敗しても、ビルドは失敗にしない(launchs は、定期的な確認でも気づく)。
+const notifyStep = `      - name: notify
+        if: always()
+        continue-on-error: true
+        env:
+          LAUNCHS_URL: '__NOTIFY_URL__'
+        run: |
+          token="$(curl -fsS --max-time 20 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${LAUNCHS_URL}" | jq -r .value)"
+          curl -fsS --max-time 20 -X POST -H "Authorization: Bearer ${token}" "${LAUNCHS_URL}/api/v1/github/hooks/build"
+`
 
 // containsPath は、指定の種類の項目に、そのパスがあるかを返す。
 //
@@ -70,7 +91,8 @@ func containsPath(entries []TreeEntry, entryType string, path string) bool {
 //   - workflow の内容。構成に無いパス、危ない文字、知らない作り方は ErrInvalidBuildChoice。
 func RenderWorkflow(repository Repository, entries []TreeEntry, choice BuildChoice) (string, error) {
 	// ブランチ名は、YAML の文字列に埋め込む。
-	if repository.DefaultBranch == "" || strings.ContainsAny(repository.DefaultBranch, unsafeBranchCharacters) {
+	branch := repository.TargetBranch()
+	if branch == "" || strings.ContainsAny(branch, unsafeBranchCharacters) {
 		return "", ErrInvalidBuildChoice
 	}
 	// フォルダーは、直下か、実在するもの。
@@ -96,8 +118,16 @@ func RenderWorkflow(repository Repository, entries []TreeEntry, choice BuildChoi
 	default:
 		return "", ErrInvalidBuildChoice
 	}
+	// 知らせ先があるときだけ、権限と工程を足す。
+	permission, notify := "", ""
+	if choice.NotifyBaseURL != "" {
+		if !notifyURLPattern.MatchString(choice.NotifyBaseURL) {
+			return "", ErrInvalidBuildChoice
+		}
+		permission, notify = idTokenPermission, strings.ReplaceAll(notifyStep, "__NOTIFY_URL__", choice.NotifyBaseURL)
+	}
 	// 1 回の走査で置き換えるので、埋め込んだ値が、さらに置き換わることはない。
-	replacer := strings.NewReplacer("__BRANCH__", repository.DefaultBranch, "__METHOD__", string(choice.Method), "__CONTEXT__", buildContext, "__DOCKERFILE__", dockerfile)
+	replacer := strings.NewReplacer("__BRANCH__", branch, "__METHOD__", string(choice.Method), "__CONTEXT__", buildContext, "__DOCKERFILE__", dockerfile, "__ID_TOKEN_PERMISSION__", permission, "__NOTIFY_STEP__", notify)
 	// 作った内容を返す。
 	return replacer.Replace(workflowTemplate), nil
 }

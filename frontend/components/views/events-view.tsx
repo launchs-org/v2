@@ -168,7 +168,7 @@ const EVENTS_CSS = `
 .events-list{list-style:none;margin:0;padding:0}
 .event-row{padding:12px 18px 12px 15px;border-bottom:1px solid var(--line);border-left:3px solid transparent;display:flex;flex-direction:column;gap:4px}
 .event-row:hover{background:var(--panel2)}
-.event-row.warn{border-left-color:#F76707;background:color-mix(in srgb,#F76707 5%,var(--panel))}
+.event-row.warn{border-left-color:var(--cs-warn);background:color-mix(in srgb,var(--cs-warn) 5%,var(--panel))}
 .event-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .event-hint{font-size:14px}
 .event-msg{font-size:13px;color:var(--text);overflow-wrap:anywhere}

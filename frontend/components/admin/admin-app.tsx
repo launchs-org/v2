@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import SideNavigation from "@cloudscape-design/components/side-navigation"
+import TopNavigation from "@cloudscape-design/components/top-navigation"
 import { AdminAccessLogs } from "@/components/admin/admin-access-logs"
 import { AdminDeploys } from "@/components/admin/admin-deploys"
 import { AdminQuota } from "@/components/admin/admin-quota"
@@ -13,9 +15,10 @@ import { InvitationSection } from "@/components/invitation-section"
 import { LoginScreen, type LoginInput } from "@/components/login-screen"
 import { ForcedPasswordScreen } from "@/components/password-change"
 import { ApiError, clearSessionTokens, restoreSession, signIn, signOut } from "@/lib/api"
+import { topNavigationStrings } from "@/lib/top-navigation"
 import type { User } from "@/lib/types"
 
-/** 管理画面のタブ。 */
+/** 管理画面の画面の一覧(左のナビゲーション)。 */
 const TABS = [
   { key: "overview", label: "概要" },
   { key: "users", label: "ユーザー" },
@@ -113,17 +116,28 @@ export function AdminApp() {
   return (
     <div className="app">
       <div className="shell">
-        <header className="topnav">
-          <span className="disp" style={{ fontSize: 18, fontWeight: 500 }}>Launchs 管理</span>
-          <div className="tabs" role="tablist" style={{ marginLeft: 8 }}>
-            {TABS.map((item) => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={`tab ${tab === item.key ? "on" : ""}`} onClick={() => { window.location.hash = item.key }}>{item.label}</button>)}
-          </div>
-          <div className="grow" />
-          <span className="faint" style={{ fontSize: 12.5 }}>{user.userName}</span>
-          <a className="btn sm ghost" href="/">サービスへ</a>
-          <button className="btn sm" type="button" onClick={() => void handleLogout()}>ログアウト</button>
-        </header>
-        <div className="stage">
+        <div className="shell-top">
+          <TopNavigation
+            identity={{ href: "#overview", title: "Launchs 管理" }}
+            utilities={[
+              { type: "button", text: "サービスへ", href: "/" },
+              {
+                type: "menu-dropdown",
+                text: user.userName,
+                ariaLabel: "ユーザーメニュー",
+                iconName: "user-profile",
+                items: [{ id: "logout", text: "ログアウト" }],
+                onItemClick: () => void handleLogout(),
+              },
+            ]}
+            i18nStrings={topNavigationStrings}
+          />
+        </div>
+        <div className="workarea admin-work">
+          {/* 画面は URL のハッシュで切り替わるので、リンクの動きは、そのまま使う。 */}
+          <nav className="sidenav">
+            <SideNavigation header={{ text: "管理", href: "#overview" }} activeHref={`#${tab}`} items={TABS.map((item) => ({ type: "link" as const, text: item.label, href: `#${item.key}` }))} />
+          </nav>
           <div className="page">
             {tab === "overview" && <AdminOverview refreshInterval={REFRESH_INTERVAL} />}
             {tab === "users" && <AdminUsers refreshInterval={REFRESH_INTERVAL} currentUserId={user.userId} />}

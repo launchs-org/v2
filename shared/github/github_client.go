@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -28,11 +29,17 @@ const WorkflowPath = ".github/workflows/launchs.yml"
 // requestTimeout は、GitHub への 1 回の通信の上限。
 const requestTimeout = 20 * time.Second
 
+// repositoryPages は、リポジトリの一覧を読むページ数の上限(1 ページ 100 件)。
+const repositoryPages = 3
+
 // ErrNotManaged は、同じ場所に、launchs が作っていない workflow があるときのエラー。
 var ErrNotManaged = errors.New("launchs が作っていない workflow が、すでにあります")
 
 // ErrNotFound は、対象が無いときのエラー。
 var ErrNotFound = errors.New("GitHub に、対象がありません")
+
+// ErrForbidden は、操作が許されていないときのエラー(organization が launchs を許可していないなど)。
+var ErrForbidden = errors.New("GitHub が、この操作を許可しませんでした")
 
 // ErrUnauthorized は、許可が取り消された、または期限が切れたときのエラー。
 var ErrUnauthorized = errors.New("GitHub の許可が、無効になっています")
@@ -107,6 +114,27 @@ type Repository struct {
 	DefaultBranch string `json:"default_branch"`
 	// Private は、非公開かどうか。
 	Private bool `json:"private"`
+	// Archived は、読み取り専用にされているか。
+	Archived bool `json:"archived"`
+	// Permissions は、利用者がそのリポジトリでできること(応答に無ければ nil)。
+	Permissions *RepositoryPermissions `json:"permissions"`
+	// Branch は、利用者が選んだブランチ。空なら既定のブランチ(GitHub の応答には無い)。
+	Branch string `json:"-"`
+}
+
+// RepositoryPermissions は、利用者がリポジトリでできること。
+type RepositoryPermissions struct {
+	// Push は、書き込めるか。
+	Push bool `json:"push"`
+}
+
+// Writable は、workflow をコミットできる見込みがあるかを返す(読み取り専用と、書き込み権限の無いものは除く)。
+//
+// 戻り値:
+//   - 書き込めそうなら true。
+func (repository Repository) Writable() bool {
+	// 権限が分からないものは、除かない(実際の書き込みで分かる)。
+	return !repository.Archived && (repository.Permissions == nil || repository.Permissions.Push)
 }
 
 // ImageName は、ビルドしたイメージの名前(タグを除く)を返す。
@@ -119,7 +147,17 @@ func (repository Repository) ImageName() string {
 	return fmt.Sprintf("ghcr.io/%s/%d", strings.ToLower(repository.FullName), repository.ID)
 }
 
+// PermissionsURL は、利用者が、この OAuth App に与えた許可を見て、organization の許可を与える GitHub の画面を返す。
+//
+// 戻り値:
+//   - 画面の URL(OAuth App の ID は、公開してよい値)。
+func (client *Client) PermissionsURL() string {
+	// GitHub の「認可した OAuth App」の画面。
+	return client.config.WebBaseURL + "/settings/connections/applications/" + url.PathEscape(client.config.ClientID)
+}
+
 // AuthorizeURL は、利用者に許可を求める画面の URL を作る。
+// GitHub にログインしたままでも、どのアカウントで許可するかを、毎回選び直させる(prompt=select_account)。
 //
 // 引数:
 //   - state: 往復の照合に使う値。
@@ -128,7 +166,7 @@ func (repository Repository) ImageName() string {
 //   - 認可の画面の URL。
 func (client *Client) AuthorizeURL(state string) string {
 	// 求める権限と、戻り先を付ける。
-	query := url.Values{"client_id": {client.config.ClientID}, "redirect_uri": {client.config.RedirectURL}, "scope": {Scope}, "state": {state}}
+	query := url.Values{"client_id": {client.config.ClientID}, "redirect_uri": {client.config.RedirectURL}, "scope": {Scope}, "state": {state}, "prompt": {"select_account"}}
 	// 認可の画面の URL にする。
 	return client.config.WebBaseURL + "/login/oauth/authorize?" + query.Encode()
 }
@@ -218,6 +256,9 @@ func (client *Client) call(requestContext context.Context, method string, path s
 		return ErrNotFound
 	case response.StatusCode == http.StatusUnauthorized:
 		return ErrUnauthorized
+	case response.StatusCode == http.StatusForbidden && response.Header.Get("X-RateLimit-Remaining") != "0":
+		// 回数の上限も 403 なので、残りがあるときだけ、許可の問題とする。
+		return ErrForbidden
 	case response.StatusCode >= http.StatusMultipleChoices:
 		return fmt.Errorf("GitHub API が失敗しました(HTTP %d)", response.StatusCode)
 	}
@@ -229,20 +270,30 @@ func (client *Client) call(requestContext context.Context, method string, path s
 	return json.NewDecoder(response.Body).Decode(result)
 }
 
-// PublicRepositories は、利用者が持つ public リポジトリを、更新が新しい順に最大 100 件返す。
+// PublicRepositories は、利用者と、利用者が属する organization の public リポジトリを、更新が新しい順に返す。
 //
 // 引数:
 //   - requestContext: 中断に使う。
 //   - token: 利用者の access token。
 //
 // 戻り値:
-//   - リポジトリの一覧。取得できなければエラー。
+//   - リポジトリの一覧(最大 repositoryPages × 100 件)。取得できなければエラー。
 func (client *Client) PublicRepositories(requestContext context.Context, token string) ([]Repository, error) {
-	// 一覧を取得する。
+	// 100 件ずつ、上限のページまで読む。
 	var repositories []Repository
-	callError := client.call(requestContext, http.MethodGet, "/user/repos?visibility=public&affiliation=owner&sort=pushed&per_page=100", token, nil, &repositories)
-	// 結果を返す。
-	return repositories, callError
+	for page := 1; page <= repositoryPages; page++ {
+		var found []Repository
+		path := "/user/repos?visibility=public&affiliation=owner,organization_member&sort=pushed&per_page=100&page=" + strconv.Itoa(page)
+		if callError := client.call(requestContext, http.MethodGet, path, token, nil, &found); callError != nil {
+			return nil, callError
+		}
+		repositories = append(repositories, found...)
+		// 100 件に満たなければ、最後のページ。
+		if len(found) < 100 {
+			break
+		}
+	}
+	return repositories, nil
 }
 
 // Repository は、名前を指定して、リポジトリを 1 つ返す。
@@ -289,12 +340,12 @@ func (client *Client) Tree(requestContext context.Context, token string, reposit
 		Tree      []TreeEntry `json:"tree"`
 		Truncated bool        `json:"truncated"`
 	}
-	callError := client.call(requestContext, http.MethodGet, "/repos/"+repository.FullName+"/git/trees/"+url.PathEscape(repository.DefaultBranch)+"?recursive=1", token, nil, &result)
+	callError := client.call(requestContext, http.MethodGet, "/repos/"+repository.FullName+"/git/trees/"+url.PathEscape(repository.TargetBranch())+"?recursive=1", token, nil, &result)
 	// 結果を返す。
 	return result.Tree, result.Truncated, callError
 }
 
-// PutWorkflow は、workflow を、既定のブランチにコミットする。作成者は launchs-bot にする。
+// PutWorkflow は、workflow を、対象のブランチ(指定が無ければ既定のブランチ)にコミットする。作成者は launchs-bot にする。
 //
 // 引数:
 //   - requestContext: 中断に使う。
@@ -309,18 +360,27 @@ func (client *Client) Tree(requestContext context.Context, token string, reposit
 func (client *Client) PutWorkflow(requestContext context.Context, token string, repository Repository, content string) (string, error) {
 	// 置き場所の API のパス。
 	path := "/repos/" + repository.FullName + "/contents/" + WorkflowPath
+	// ブランチの指定があれば、そのブランチのファイルを調べる。
+	query := ""
+	if repository.Branch != "" {
+		query = "?ref=" + url.QueryEscape(repository.Branch)
+	}
 	// すでにあるファイルを調べる。
 	var existing struct {
 		SHA     string `json:"sha"`
 		Content string `json:"content"`
 	}
-	getError := client.call(requestContext, http.MethodGet, path, token, nil, &existing)
+	getError := client.call(requestContext, http.MethodGet, path+query, token, nil, &existing)
 	if getError != nil && !errors.Is(getError, ErrNotFound) {
 		return "", getError
 	}
 	// 利用者本人の操作と区別できるように、作成者を bot にする(メールは、実在しないドメインにする)。
 	bot := map[string]string{"name": "launchs-bot", "email": "bot@launchs.invalid"}
 	body := map[string]any{"message": "[launchs] ビルドの workflow を追加", "content": base64.StdEncoding.EncodeToString([]byte(content)), "author": bot, "committer": bot}
+	// ブランチの指定があれば、そのブランチにコミットする。
+	if repository.Branch != "" {
+		body["branch"] = repository.Branch
+	}
 	// ある場合は、launchs が作ったものかを確かめる。
 	if getError == nil {
 		// GitHub は、改行を挟んだ base64 を返す。

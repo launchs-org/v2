@@ -15,7 +15,7 @@ shopt -s inherit_errexit
 APPLICATION="${APPLICATION:-launchs-prod}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/launchs-backups}"
 REPOSITORY="launchs-org/v2"
-IMAGES=(backend worker watcher auth logcollector accessstats exporter tunnel admin frontend migrate)
+IMAGES=(backend worker watcher auth logcollector accessstats exporter tunnel admin github frontend migrate)
 
 # 使い方を出して、終わる。
 usage() {
