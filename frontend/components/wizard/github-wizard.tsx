@@ -11,8 +11,11 @@ import { parseDotenv } from "@/lib/dotenv"
 import type { Nav } from "@/lib/nav"
 import type { Project, QuotaResponse } from "@/lib/types"
 
-/** 入力のステップの名前。 */
-const STEP_LABELS = ["リポジトリ", "中身", "公開", "追加(任意)", "確認"]
+/** 入力のステップの名前。1 ページに、決めることは 1 つ。 */
+const STEP_LABELS = ["リポジトリ", "ビルド", "公開", "DB", "保存先", "起動", "確認"]
+
+/** ステップの番号(STEP_LABELS の順)。 */
+const STEP = { repository: 0, build: 1, publish: 2, database: 3, storage: 4, run: 5 } as const
 
 /** 確認のステップの番号。 */
 const LAST_STEP = STEP_LABELS.length - 1
@@ -31,7 +34,7 @@ function folderOf(path: string): string {
 }
 
 /**
- * GitHub のリポジトリから作るウィザード。リポジトリ → 中身 → 公開 → 追加(任意) → 確認の順に選び、あとはサーバーが進める。
+ * GitHub のリポジトリから作るウィザード。リポジトリ → ビルド → 公開 → データベース → 保存先 → 起動 → 確認の順に、1 つずつ選び、あとはサーバーが進める。
  *
  * @param props.project 作る先のプロジェクト。
  * @param props.nav 画面の切り替え。
@@ -142,9 +145,9 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
 
   /** 「次へ」が押されたとき。 */
   function next() {
-    let problem = step === 2 && expose ? validatePort(port) : null
-    if (step === 3 && useStorage && !mountPath.startsWith("/")) problem = "保存するフォルダーは、/ で始めてください"
-    if (step === 3 && env.problems.length) problem = `環境変数を読めません: ${env.problems[0]}`
+    let problem = step === STEP.publish && expose ? validatePort(port) : null
+    if (step === STEP.storage && useStorage && !mountPath.startsWith("/")) problem = "保存するフォルダーは、/ で始めてください"
+    if (step === STEP.run && env.problems.length) problem = `環境変数を読めません: ${env.problems[0]}`
     setError(problem ?? "")
     if (problem === null) setStep((current) => Math.min(LAST_STEP, current + 1))
   }
@@ -188,9 +191,9 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
           </div>
         ) : (
           <>
-            <ol className="row" style={{ gap: 8, listStyle: "none", padding: 0, margin: 0 }} aria-label="進み具合">
+            <ol className="row" style={{ gap: 12, listStyle: "none", padding: 0, margin: 0, justifyContent: "space-between" }} aria-label="進み具合">
               {STEP_LABELS.map((label, index) => (
-                <li key={label} className="step" style={{ alignItems: "center", flex: "1 1 120px" }} aria-current={step === index ? "step" : undefined}>
+                <li key={label} className="step" style={{ alignItems: "center", flex: "0 0 auto", gap: 6, fontSize: 13 }} aria-current={step === index ? "step" : undefined}>
                   <span className="stepn" style={step > index ? { background: "var(--accent)", color: "var(--ink)", borderColor: "var(--accent)" } : step === index ? { borderColor: "var(--accent)", color: "var(--accent)" } : undefined}>{step > index ? "✓" : index + 1}</span>
                   <span style={{ fontWeight: step === index ? 500 : 400, color: step === index ? "var(--text)" : "var(--mut)" }}>{label}</span>
                 </li>
@@ -199,7 +202,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
 
             <div style={{ display: "flex", flexDirection: "column", gap: 14, flex: 1 }}>
               {/* 1. リポジトリ */}
-              {step === 0 && (
+              {step === STEP.repository && (
                 <>
                   {status.error && alert(messageOf(status.error, "GitHub の状態を取得できませんでした"))}
                   {!status.data && !status.error && <div className="mut">読み込んでいます…</div>}
@@ -229,16 +232,17 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                 </>
               )}
 
-              {/* 2. 中身 */}
-              {step === 1 && (
+              {/* 2. ビルド */}
+              {step === STEP.build && (
                 <>
+                  <div><h3 className="h2">ビルドの方法</h3><div className="mut" style={{ fontSize: 13 }}>中身から推測しました。よければ、そのまま次へ。</div></div>
                   <div className="mono" style={{ wordBreak: "break-all" }}>{repository}</div>
                   {source.error && alert(messageOf(source.error, "中身を読めませんでした"))}
                   {source.data?.error && !source.data.loading && alert(source.data.error)}
                   {!sourceReady && !source.error && (!source.data || source.data.loading) && <div className="mut">中身を調べています…</div>}
                   {source.data && sourceReady && (
                     <>
-                      <div className="card pad">{selectedMethod === "dockerfile" ? <>見つけた <span className="mono">{selectedDockerfile}</span> を使って、ビルドします。</> : <>フォルダー <span className="mono">{selectedFolder === "." ? "(直下)" : selectedFolder}</span> の言語を自動で判定して、ビルドします。</>}<div className="mut" style={{ fontSize: 13 }}>このままでよければ、「次へ」を押してください。</div></div>
+                      <div className="card pad">{selectedMethod === "dockerfile" ? <>見つけた <span className="mono">{selectedDockerfile}</span> を使って、ビルドします。</> : <>フォルダー <span className="mono">{selectedFolder === "." ? "(直下)" : selectedFolder}</span> の言語を自動で判定して、ビルドします。</>}</div>
                       <details>
                         <summary className="mut" style={{ cursor: "pointer" }}>ビルドの方法を変える</summary>
                         <div className="col" style={{ gap: 12, paddingTop: 10 }}>
@@ -267,12 +271,17 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                       </details>
                     </>
                   )}
+                  <label className="opt" style={{ cursor: "pointer", minHeight: 56 }}>
+                    <input type="checkbox" checked={autoUpdate} onChange={(event) => setAutoUpdate(event.target.checked)} style={{ width: 18, height: 18 }} />
+                    <span className="grow"><b>push したら、自動で更新する</b></span>
+                  </label>
                 </>
               )}
 
               {/* 3. 公開 */}
-              {step === 2 && (
+              {step === STEP.publish && (
                 <>
+                  <div><h3 className="h2">公開</h3><div className="mut" style={{ fontSize: 13 }}>インターネットから開けるようにするかを決めます。</div></div>
                   <label className="opt" style={{ cursor: "pointer", minHeight: 64 }}>
                     <input type="checkbox" checked={expose} onChange={(event) => { setExpose(event.target.checked); setError("") }} style={{ width: 18, height: 18 }} />
                     <span className="grow"><b>インターネットに公開する</b><span className="mut" style={{ display: "block", fontSize: 13 }}>URL を発行します。</span></span>
@@ -287,6 +296,51 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                       <span className="faint" style={{ fontSize: 12 }}>空なら、自動で決まった URL だけになります。</span>
                     </label>
                   )}
+                </>
+              )}
+
+              {/* 4. データベース */}
+              {step === STEP.database && (
+                <>
+                  <div><h3 className="h2">データベース(任意)</h3><div className="mut" style={{ fontSize: 13 }}>いらなければ、「なし」のまま次へ。</div></div>
+                  <div className="grid g3" role="radiogroup" aria-label="データベース">
+                    {DATABASE_CHOICES.map((choice) => (
+                      <button key={choice.value} type="button" role="radio" aria-checked={database === choice.value} className={`opt ${database === choice.value ? "on" : ""}`} onClick={() => { setDatabase(choice.value); setDatabaseStorage("") }}><b>{choice.label}</b></button>
+                    ))}
+                  </div>
+                  {database && (
+                    <>
+                      <label className="lbl">データの大きさ(MB)<input className="inp mono" inputMode="numeric" value={databaseStorage || String(databaseChoice.storageMB)} onChange={(event) => setDatabaseStorage(event.target.value)} style={{ maxWidth: 160 }} /></label>
+                      <div className="faint" style={{ fontSize: 12.5 }}>接続先は、環境変数 <span className="mono">{databaseChoice.key}</span> でアプリに渡します。password は自動で作ります。デプロイ(medium)とボリュームを、1 つずつ使います。</div>
+                    </>
+                  )}
+                </>
+              )}
+
+              {/* 5. 保存先 */}
+              {step === STEP.storage && (
+                <>
+                  <div><h3 className="h2">消えない保存先(任意)</h3><div className="mut" style={{ fontSize: 13 }}>アップロードされたファイルなどを残したいときに使います。</div></div>
+                  <label className="opt" style={{ cursor: "pointer", minHeight: 56 }}>
+                    <input type="checkbox" checked={useStorage} onChange={(event) => { setUseStorage(event.target.checked); setError("") }} style={{ width: 18, height: 18 }} />
+                    <span className="grow"><b>ファイルを残すフォルダーを作る</b></span>
+                  </label>
+                  {useStorage && (
+                    <>
+                      <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+                        <label className="lbl grow">フォルダー(コンテナの中の場所)<input className="inp mono" value={mountPath} onChange={(event) => setMountPath(event.target.value)} /></label>
+                        <label className="lbl">大きさ(MB)<input className="inp mono" inputMode="numeric" value={mountSize} onChange={(event) => setMountSize(event.target.value)} style={{ maxWidth: 140 }} /></label>
+                      </div>
+                      <div className="faint" style={{ fontSize: 12.5 }}>このフォルダーに書いたファイルは、再起動や更新をしても残ります。イメージに元々あった中身は、見えなくなります。</div>
+                    </>
+                  )}
+                </>
+              )}
+
+              {/* 6. 起動 */}
+              {step === STEP.run && (
+                <>
+                  <div><h3 className="h2">起動のしかた</h3><div className="mut" style={{ fontSize: 13 }}>大きさを選びます。環境変数などは、必要なときだけ。</div></div>
                   <div className="grid g3" role="radiogroup" aria-label="大きさ">
                     {SPEC_CHOICES.map((choice) => (
                       <button key={choice.name} type="button" role="radio" aria-checked={spec === choice.name} className={`opt ${spec === choice.name ? "on" : ""}`} onClick={() => setSpec(choice.name)} style={{ flexDirection: "column", alignItems: "flex-start", gap: 4, padding: 14, minHeight: 90, height: "auto" }}>
@@ -295,50 +349,10 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                       </button>
                     ))}
                   </div>
-                  <label className="opt" style={{ cursor: "pointer", minHeight: 56 }}>
-                    <input type="checkbox" checked={autoUpdate} onChange={(event) => setAutoUpdate(event.target.checked)} style={{ width: 18, height: 18 }} />
-                    <span className="grow"><b>push したら、自動で更新する</b></span>
-                  </label>
-                </>
-              )}
-
-              {/* 4. 追加(任意) */}
-              {step === 3 && (
-                <>
-                  <div className="mut">必要なものだけを開いてください。何も指定しないなら、「次へ」を押します。</div>
-                  <details open={database !== ""}>
-                    <summary style={{ cursor: "pointer" }}><b>データベース</b> <span className="mut">{database ? databaseChoice.label : "なし"}</span></summary>
+                  <label className="lbl">環境変数(任意。1 行に 1 つ、.env の書き方)<textarea className="inp mono" rows={4} value={envText} onChange={(event) => setEnvText(event.target.value)} placeholder={"KEY=value\nNODE_ENV=production"} /></label>
+                  <details open={command !== "" || argsText !== ""}>
+                    <summary className="mut" style={{ cursor: "pointer" }}>起動コマンドを変える</summary>
                     <div className="col" style={{ gap: 10, paddingTop: 10 }}>
-                      <div className="row" style={{ gap: 16, flexWrap: "wrap" }} role="radiogroup" aria-label="データベース">
-                        {DATABASE_CHOICES.map((choice) => <label key={choice.value} className="row" style={{ gap: 6 }}><input type="radio" name="database" checked={database === choice.value} onChange={() => { setDatabase(choice.value); setDatabaseStorage("") }} />{choice.label}</label>)}
-                      </div>
-                      {database && (
-                        <>
-                          <label className="lbl">データの大きさ(MB)<input className="inp mono" inputMode="numeric" value={databaseStorage || String(databaseChoice.storageMB)} onChange={(event) => setDatabaseStorage(event.target.value)} style={{ maxWidth: 160 }} /></label>
-                          <div className="faint" style={{ fontSize: 12.5 }}>接続先は、環境変数 <span className="mono">{databaseChoice.key}</span> でアプリに渡します。password は自動で作ります。デプロイ(medium)とボリュームを、1 つずつ使います。</div>
-                        </>
-                      )}
-                    </div>
-                  </details>
-                  <details open={useStorage}>
-                    <summary style={{ cursor: "pointer" }}><b>消えない保存先</b> <span className="mut">{useStorage ? mountPath : "なし"}</span></summary>
-                    <div className="col" style={{ gap: 10, paddingTop: 10 }}>
-                      <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={useStorage} onChange={(event) => setUseStorage(event.target.checked)} />ファイルを残すフォルダーを作る</label>
-                      {useStorage && (
-                        <>
-                          <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
-                            <label className="lbl grow">フォルダー(コンテナの中の場所)<input className="inp mono" value={mountPath} onChange={(event) => setMountPath(event.target.value)} /></label>
-                            <label className="lbl">大きさ(MB)<input className="inp mono" inputMode="numeric" value={mountSize} onChange={(event) => setMountSize(event.target.value)} style={{ maxWidth: 140 }} /></label>
-                          </div>
-                          <div className="faint" style={{ fontSize: 12.5 }}>このフォルダーに書いたファイルは、再起動や更新をしても残ります。イメージに元々あった中身は、見えなくなります。</div>
-                        </>
-                      )}
-                    </div>
-                  </details>
-                  <details open={envText !== "" || command !== "" || argsText !== ""}>
-                    <summary style={{ cursor: "pointer" }}><b>起動設定</b> <span className="mut">{envCount ? `環境変数 ${envCount} 件` : command || args.length ? "指定あり" : "イメージのまま"}</span></summary>
-                    <div className="col" style={{ gap: 10, paddingTop: 10 }}>
-                      <label className="lbl">環境変数(1 行に 1 つ。.env の書き方)<textarea className="inp mono" rows={5} value={envText} onChange={(event) => setEnvText(event.target.value)} placeholder={"KEY=value\nNODE_ENV=production"} /></label>
                       <label className="lbl">起動コマンド<input className="inp mono" value={command} onChange={(event) => setCommand(event.target.value)} placeholder="空なら、イメージの既定" /></label>
                       <label className="lbl">起動引数(1 行に 1 つ)<textarea className="inp mono" rows={3} value={argsText} onChange={(event) => setArgsText(event.target.value)} /></label>
                     </div>
@@ -346,7 +360,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                 </>
               )}
 
-              {/* 5. 確認 */}
+              {/* 7. 確認 */}
               {step === LAST_STEP && (
                 <>
                   <dl className="kv card pad" style={{ margin: 0 }}>
@@ -376,7 +390,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
 
             <div className="row" style={{ justifyContent: "flex-end" }}>
               <button className="btn" type="button" onClick={() => { setError(""); step === 0 ? onClose() : setStep(step - 1) }}>{step === 0 ? "キャンセル" : "戻る"}</button>
-              {step > 0 && step < LAST_STEP && <button className="btn primary" type="button" onClick={next} disabled={step === 1 && !sourceReady}>次へ</button>}
+              {step > 0 && step < LAST_STEP && <button className="btn primary" type="button" onClick={next} disabled={step === STEP.build && !sourceReady}>次へ</button>}
               {step === LAST_STEP && <button className="btn primary" type="button" onClick={() => void create()} disabled={busy}>{busy ? "準備しています…" : "公開する"}</button>}
             </div>
           </>
