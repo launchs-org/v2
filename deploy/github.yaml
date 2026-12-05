@@ -1,0 +1,84 @@
+# GitHub の接続と、リポジトリから作るアプリ(/api/v1/github。dev-docs/endpoints/github.md)。ビルドを待って起動し、push のたびに反映する。
+# API は複数で動き、見回りは 1 つだけが動かす(advisory lock)。k8s には、つながない(DB、Temporal、GitHub への HTTPS だけを使う)。
+apiVersion: v1
+kind: Service
+metadata:
+  name: github
+  namespace: launchs
+spec:
+  selector:
+    app.kubernetes.io/name: github
+  ports:
+    - {name: http, port: 8080, targetPort: 8080}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: github
+  namespace: launchs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: github
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: github
+        admission.datadoghq.com/enabled: "false"
+    spec:
+      # k8s の API を使わないので、トークンを、Pod に入れない。
+      automountServiceAccountToken: false
+      # 3 つのノードに、ばらけさせる(同じノードに偏らない。ノードが足りないときは、偏ってもよい)。
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: github
+      containers:
+        - name: github
+          image: ghcr.io/launchs-org/v2/github:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: launchs-secret, key: POSTGRES_PASSWORD}
+            - name: DATABASE_URL
+              value: postgres://postgres:$(POSTGRES_PASSWORD)@postgres:5432/app?sslmode=disable
+            - name: AUTH_JWKS_URL
+              value: http://auth:8080/auth/.well-known/jwks.json
+            - name: AUTH_REQUIRE_JWKS
+              value: "true"
+            # 秘密(Secret launchs-secret)。欠けていると、GitHub の機能は無効(EXPORT_CREDENTIAL_KEY は、token の暗号化の鍵)。
+            - name: EXPORT_CREDENTIAL_KEY
+              valueFrom:
+                secretKeyRef: {name: launchs-secret, key: EXPORT_CREDENTIAL_KEY, optional: true}
+            - name: GITHUB_OAUTH_CLIENT_ID
+              valueFrom:
+                secretKeyRef: {name: launchs-secret, key: GITHUB_OAUTH_CLIENT_ID, optional: true}
+            - name: GITHUB_OAUTH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: {name: launchs-secret, key: GITHUB_OAUTH_CLIENT_SECRET, optional: true}
+          envFrom:
+            - configMapRef:
+                name: launchs-config
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 20
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 512Mi}

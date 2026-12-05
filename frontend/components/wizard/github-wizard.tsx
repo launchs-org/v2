@@ -1,0 +1,288 @@
+"use client"
+
+import { useEffect, useRef, useState } from "react"
+import useSWR from "swr"
+import { api, authenticatedFetcher } from "@/lib/api"
+import { KindIcon } from "@/components/kind-icon"
+import { GitHubProgress } from "@/components/github/github-progress"
+import { messageOf, rememberWizard, type GitHubApp, type GitHubRepositories, type GitHubSource, type GitHubStatus } from "@/lib/github"
+import { SPEC_CHOICES, validatePort } from "@/lib/wizard"
+import type { Nav } from "@/lib/nav"
+import type { Project, QuotaResponse } from "@/lib/types"
+
+/** 入力のステップの名前。 */
+const STEP_LABELS = ["リポジトリ", "中身", "公開", "確認"]
+
+/** 推測できないときの、既定のポート。 */
+const DEFAULT_PORT = 8080
+
+/**
+ * パスの、親のフォルダー(直下は ".")。
+ *
+ * @param path ファイルのパス。
+ * @returns フォルダー。
+ */
+function folderOf(path: string): string {
+  return path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "."
+}
+
+/**
+ * GitHub のリポジトリから作るウィザード。リポジトリ → 中身 → 公開 → 確認の順に選び、あとはサーバーが進める。
+ *
+ * @param props.project 作る先のプロジェクト。
+ * @param props.nav 画面の切り替え。
+ * @param props.onClose 閉じるとき。
+ */
+export function GitHubWizard({ project, nav, onClose }: { project: Project; nav: Nav; onClose: () => void }) {
+  const [step, setStep] = useState(0)
+  const [repository, setRepository] = useState("")
+  const [search, setSearch] = useState("")
+  // 空の値は、「推測したものを使う」。
+  const [method, setMethod] = useState<"" | "dockerfile" | "railpack">("")
+  const [dockerfile, setDockerfile] = useState("")
+  const [folder, setFolder] = useState("")
+  const [expose, setExpose] = useState(true)
+  const [portText, setPortText] = useState("")
+  const [spec, setSpec] = useState<"small" | "medium" | "large">("small")
+  const [autoUpdate, setAutoUpdate] = useState(true)
+  const [appId, setAppId] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const status = useSWR<GitHubStatus>("/api/v1/github", authenticatedFetcher)
+  const connected = status.data?.connected === true
+  const repositories = useSWR<GitHubRepositories>(connected ? "/api/v1/github/repositories" : null, authenticatedFetcher)
+  const source = useSWR<GitHubSource>(repository ? `/api/v1/github/source?repository=${encodeURIComponent(repository)}` : null, authenticatedFetcher, { revalidateOnFocus: false })
+  const { data: quota } = useSWR<QuotaResponse>("/api/v1/quota", authenticatedFetcher, { revalidateOnFocus: false })
+
+  // 開いたら、ダイアログにフォーカスを移す。
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    window.requestAnimationFrame(() => dialogRef.current?.focus())
+    return () => previous?.focus()
+  }, [])
+
+  // Esc で閉じる。
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && !busy) onClose()
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [busy, onClose])
+
+  const dockerfiles = source.data?.dockerfiles ?? []
+  // 選んでいなければ、直下に近い Dockerfile があればそれを、無ければ自動の判定を使う。
+  const selectedMethod = method || (dockerfiles.length ? "dockerfile" : "railpack")
+  const selectedDockerfile = dockerfile || [...dockerfiles].sort((first, second) => first.split("/").length - second.split("/").length)[0] || ""
+  const selectedFolder = folder || (selectedMethod === "dockerfile" ? folderOf(selectedDockerfile) : ".")
+  const guessedPort = (selectedMethod === "dockerfile" && source.data?.ports[selectedDockerfile]) || DEFAULT_PORT
+  const port = portText || String(guessedPort)
+  const specQuota = quota?.deploysBySpec?.[spec]
+  const full = (specQuota !== undefined && specQuota.used >= specQuota.limit) || (quota?.deploys !== undefined && quota.deploys.used >= quota.deploys.limit)
+
+  /** GitHub の許可の画面に移る(戻ったら、このウィザードを開き直す)。 */
+  async function connect() {
+    setBusy(true)
+    setError("")
+    try {
+      const result = await api.post<{ url: string }>("/api/v1/github/authorize")
+      rememberWizard(project.projectId)
+      window.location.href = result.url
+    } catch (caught) {
+      setError(messageOf(caught, "接続を始められませんでした"))
+      setBusy(false)
+    }
+  }
+
+  /**
+   * リポジトリを選んで、次へ進む(中身の選択は、やり直す)。
+   *
+   * @param fullName 「所有者/名前」。
+   */
+  function choose(fullName: string) {
+    setRepository(fullName)
+    setMethod("")
+    setDockerfile("")
+    setFolder("")
+    setPortText("")
+    setError("")
+    setStep(1)
+  }
+
+  /** 「次へ」が押されたとき。 */
+  function next() {
+    const problem = step === 2 && expose ? validatePort(port) : null
+    setError(problem ?? "")
+    if (problem === null) setStep((current) => Math.min(3, current + 1))
+  }
+
+  /** 「公開する」が押されたとき: アプリを作る。以降は、サーバーが進める。 */
+  async function create() {
+    setBusy(true)
+    setError("")
+    try {
+      const app = await api.post<GitHubApp>("/api/v1/github/apps", {
+        projectId: project.projectId, repository, method: selectedMethod, context: selectedFolder,
+        dockerfile: selectedMethod === "dockerfile" ? selectedDockerfile : "", spec, port: expose ? Number(port) : 0, autoUpdate,
+      })
+      setAppId(app.appId)
+    } catch (caught) {
+      setError(messageOf(caught, "作れませんでした"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const visible = (repositories.data?.repositories ?? []).filter((item) => item.fullName.toLowerCase().includes(search.trim().toLowerCase()))
+  const alert = (text: string) => <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>{text}</div>
+
+  return (
+    <div className="modalbg" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
+      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="github-wizard-title" tabIndex={-1} style={{ width: "min(760px,100%)", minHeight: 520 }}>
+        <div className="row" style={{ gap: 12, flexWrap: "nowrap" }}>
+          <KindIcon kind="deploy" size={36} />
+          <div className="grow"><h2 id="github-wizard-title" className="h2" style={{ fontSize: 20 }}>GitHub から公開する</h2><div className="mut" style={{ fontSize: 13 }}>{project.name} に、リポジトリのアプリを起動します。</div></div>
+          <button className="btn ico ghost" type="button" onClick={onClose} aria-label="閉じる"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+        </div>
+
+        {appId ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: 14, flex: 1 }}>
+            <GitHubProgress appId={appId} onClose={onClose} onOpenDeploy={(deployId) => nav.openDeploy(deployId)} />
+          </div>
+        ) : (
+          <>
+            <ol className="row" style={{ gap: 8, listStyle: "none", padding: 0, margin: 0 }} aria-label="進み具合">
+              {STEP_LABELS.map((label, index) => (
+                <li key={label} className="step" style={{ alignItems: "center", flex: "1 1 120px" }} aria-current={step === index ? "step" : undefined}>
+                  <span className="stepn" style={step > index ? { background: "var(--accent)", color: "var(--ink)", borderColor: "var(--accent)" } : step === index ? { borderColor: "var(--accent)", color: "var(--accent)" } : undefined}>{step > index ? "✓" : index + 1}</span>
+                  <span style={{ fontWeight: step === index ? 500 : 400, color: step === index ? "var(--text)" : "var(--mut)" }}>{label}</span>
+                </li>
+              ))}
+            </ol>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 14, flex: 1 }}>
+              {/* 1. リポジトリ */}
+              {step === 0 && (
+                <>
+                  {status.error && alert(messageOf(status.error, "GitHub の状態を取得できませんでした"))}
+                  {!status.data && !status.error && <div className="mut">読み込んでいます…</div>}
+                  {status.data && !status.data.available && <div className="mut">このサーバーでは、GitHub は設定されていません。管理者にお問い合わせください。</div>}
+                  {status.data?.available && !connected && (
+                    <>
+                      <div className="mut">GitHub の許可をすると、公開リポジトリを選ぶだけで、アプリを公開できます。許可の画面のあと、ここに戻ります。</div>
+                      <div><button className="btn primary" type="button" disabled={busy} onClick={() => void connect()}>GitHub で許可する</button></div>
+                    </>
+                  )}
+                  {connected && (
+                    <>
+                      <label className="lbl">リポジトリを探す<input className="inp" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="名前の一部" autoFocus /></label>
+                      {repositories.error && alert(messageOf(repositories.error, "リポジトリを取得できませんでした"))}
+                      {!repositories.data && !repositories.error && <div className="mut">読み込んでいます…</div>}
+                      <div className="col" style={{ gap: 6, maxHeight: 300, overflow: "auto" }}>
+                        {visible.map((item) => <button key={item.fullName} type="button" className={`opt ${repository === item.fullName ? "on" : ""}`} onClick={() => choose(item.fullName)}><span className="mono">{item.fullName}</span></button>)}
+                      </div>
+                      {repositories.data && !visible.length && <div className="mut">当てはまる公開リポジトリがありません。</div>}
+                      <div className="faint" style={{ fontSize: 12.5 }}>使えるのは、{status.data?.login} さんの公開リポジトリだけです。</div>
+                    </>
+                  )}
+                </>
+              )}
+
+              {/* 2. 中身 */}
+              {step === 1 && (
+                <>
+                  <div className="mono" style={{ wordBreak: "break-all" }}>{repository}</div>
+                  {source.error && alert(messageOf(source.error, "中身を読めませんでした"))}
+                  {!source.data && !source.error && <div className="mut">中身を調べています…</div>}
+                  {source.data && (
+                    <>
+                      <div className="card pad">{selectedMethod === "dockerfile" ? <>見つけた <span className="mono">{selectedDockerfile}</span> を使って、ビルドします。</> : <>フォルダー <span className="mono">{selectedFolder === "." ? "(直下)" : selectedFolder}</span> の言語を自動で判定して、ビルドします。</>}<div className="mut" style={{ fontSize: 13 }}>このままでよければ、「次へ」を押してください。</div></div>
+                      <details>
+                        <summary className="mut" style={{ cursor: "pointer" }}>ビルドの方法を変える</summary>
+                        <div className="col" style={{ gap: 12, paddingTop: 10 }}>
+                          <div className="row" style={{ gap: 16, flexWrap: "wrap" }}>
+                            <label className="row" style={{ gap: 6 }}><input type="radio" checked={selectedMethod === "dockerfile"} disabled={!dockerfiles.length} onChange={() => { setMethod("dockerfile"); setFolder("") }} />Dockerfile を使う</label>
+                            <label className="row" style={{ gap: 6 }}><input type="radio" checked={selectedMethod === "railpack"} onChange={() => { setMethod("railpack"); setFolder("") }} />自動で判定する(railpack)</label>
+                          </div>
+                          {selectedMethod === "dockerfile" && (
+                            <label className="lbl">Dockerfile
+                              <select className="inp mono" value={selectedDockerfile} onChange={(event) => { setDockerfile(event.target.value); setFolder(""); setPortText("") }}>
+                                {dockerfiles.map((path) => <option key={path} value={path}>{path}</option>)}
+                              </select>
+                            </label>
+                          )}
+                          <fieldset style={{ border: "1px solid var(--line2)", borderRadius: 8, maxHeight: 220, overflow: "auto" }}>
+                            <legend>ビルドするフォルダー</legend>
+                            {source.data.folders.map((item) => (
+                              <label key={item.path} className="row" style={{ gap: 6, paddingLeft: item.path === "." ? 0 : item.path.split("/").length * 16 }}>
+                                <input type="radio" name="folder" checked={selectedFolder === item.path} onChange={() => setFolder(item.path)} />
+                                <span className="mono">📁 {item.path === "." ? "(直下)" : item.path.slice(item.path.lastIndexOf("/") + 1)}</span>
+                                {item.kinds.map((kind) => <span key={kind} className="badge b-dim">{kind}</span>)}
+                              </label>
+                            ))}
+                          </fieldset>
+                        </div>
+                      </details>
+                    </>
+                  )}
+                </>
+              )}
+
+              {/* 3. 公開 */}
+              {step === 2 && (
+                <>
+                  <label className="opt" style={{ cursor: "pointer", minHeight: 64 }}>
+                    <input type="checkbox" checked={expose} onChange={(event) => { setExpose(event.target.checked); setError("") }} style={{ width: 18, height: 18 }} />
+                    <span className="grow"><b>インターネットに公開する</b><span className="mut" style={{ display: "block", fontSize: 13 }}>URL を発行します。</span></span>
+                  </label>
+                  {expose && <label className="lbl">アプリが待ち受けているポート<input className="inp mono" inputMode="numeric" value={port} onChange={(event) => setPortText(event.target.value)} style={{ maxWidth: 160 }} aria-invalid={error !== ""} /></label>}
+                  <div className="grid g3" role="radiogroup" aria-label="大きさ">
+                    {SPEC_CHOICES.map((choice) => (
+                      <button key={choice.name} type="button" role="radio" aria-checked={spec === choice.name} className={`opt ${spec === choice.name ? "on" : ""}`} onClick={() => setSpec(choice.name)} style={{ flexDirection: "column", alignItems: "flex-start", gap: 4, padding: 14, minHeight: 90, height: "auto" }}>
+                        <span className="disp" style={{ fontSize: 18, fontWeight: 500 }}>{choice.name}</span>
+                        <span className="mut" style={{ fontSize: 13 }}>{choice.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <label className="opt" style={{ cursor: "pointer", minHeight: 56 }}>
+                    <input type="checkbox" checked={autoUpdate} onChange={(event) => setAutoUpdate(event.target.checked)} style={{ width: 18, height: 18 }} />
+                    <span className="grow"><b>push したら、自動で更新する</b></span>
+                  </label>
+                </>
+              )}
+
+              {/* 4. 確認 */}
+              {step === 3 && (
+                <>
+                  <dl className="kv card pad" style={{ margin: 0 }}>
+                    <div><dt>リポジトリ</dt><dd className="mono">{repository}</dd></div>
+                    <div><dt>ビルド</dt><dd>{selectedMethod === "dockerfile" ? selectedDockerfile : "自動で判定"}</dd></div>
+                    <div><dt>公開</dt><dd>{expose ? `する(ポート ${port})` : "しない"}</dd></div>
+                    <div><dt>大きさ</dt><dd>{spec}</dd></div>
+                    <div><dt>自動で更新</dt><dd>{autoUpdate ? "する" : "しない"}</dd></div>
+                  </dl>
+                  <div className="card pad" style={{ fontSize: 13 }}>
+                    「公開する」を押すと、次のことが起きます。
+                    <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+                      <li>リポジトリに、<span className="mono">.github/workflows/launchs.yml</span> を追加するコミットが 1 つ増えます。</li>
+                      <li>ビルドしたイメージは、<b>誰でも取得できる状態</b>で公開されます。秘密の値は、コードに含めないでください。</li>
+                    </ul>
+                  </div>
+                  {full && <div className="badge b-warn" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>上限に達しているため、作れない可能性があります。</div>}
+                </>
+              )}
+              {error && alert(error)}
+            </div>
+
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <button className="btn" type="button" onClick={() => { setError(""); step === 0 ? onClose() : setStep(step - 1) }}>{step === 0 ? "キャンセル" : "戻る"}</button>
+              {step > 0 && step < 3 && <button className="btn primary" type="button" onClick={next} disabled={step === 1 && !source.data}>次へ</button>}
+              {step === 3 && <button className="btn primary" type="button" onClick={() => void create()} disabled={busy}>{busy ? "準備しています…" : "公開する"}</button>}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -12,6 +12,7 @@ import { LogTail } from "@/components/log-tail"
 import { TagEditor } from "@/components/tag-editor"
 import { DeployWebhookCard } from "@/components/deploy-webhook-card"
 import { DeployTunnelCard } from "@/components/deploy-tunnel-card"
+import { DeployGitHubCard } from "@/components/github/deploy-github-card"
 import { EnvImport } from "@/components/env-import"
 import { MetricsPanel } from "@/components/metrics-panel"
 import { ConfigMapMountsTab } from "@/components/panels/configmap-mounts-tab"
@@ -202,6 +203,7 @@ function OverviewTab({ data, locked, busy, hasPending, run, onTabChange, refresh
           {data.pods.length === 0 && <div className="mut">稼働中の Pod はありません。</div>}
         </div>
       </div>
+      <DeployGitHubCard projectId={data.projectId} deployId={data.deployId} refreshInterval={refreshInterval} />
       <DeployImageCard deployId={data.deployId} imageRef={data.imageRef} refreshInterval={refreshInterval} />
       <div className="card pad"><dl className="kv" style={{ margin: 0 }}>
         <div><dt>Project</dt><dd className="mono">{data.projectId}</dd></div>

@@ -69,7 +69,7 @@ jobs:
         run: |
           registry="ghcr.io/${GITHUB_REPOSITORY,,}"
           tag="pr-${NUMBER}-${HEAD_SHA::7}"
-          for name in backend worker watcher auth logcollector accessstats exporter tunnel admin; do
+          for name in backend worker watcher auth logcollector accessstats exporter tunnel admin github; do
             echo "::group::${name}"
             KO_DOCKER_REPO="${registry}/${name}" ko build --bare --sbom=none --tags="$tag" \
               --image-label="org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" "./${name}/src"

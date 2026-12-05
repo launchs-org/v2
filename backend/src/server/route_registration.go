@@ -167,18 +167,6 @@ func registerRoutes(echoServer *echo.Echo, dependencies Dependencies) {
 	apiGroup.DELETE("/account/google-drive", exportController.GoogleDisconnect)
 	// Google の同意のあとの戻り先は、認証のヘッダーが付かないので、グループの外に置く(state の署名で、ユーザーを確かめる)。
 	echoServer.GET("/api/v1/export/google/callback", exportController.GoogleCallback)
-	// GitHub の接続と、ビルドの workflow の差し込み(dev-docs/endpoints/github.md)。暗号化の鍵は、転送の機能と同じもの。
-	githubController := controller.NewGitHubController(service.NewGitHubService(repository.NewGitHubRepository(dependencies.Database), exportDependencies.Cipher, loadGitHubConfig(),
-		githubStateKey(exportDependencies.CredentialKey)))
-	apiGroup.GET("/github", githubController.Status)
-	apiGroup.POST("/github/authorize", githubController.Authorize)
-	apiGroup.DELETE("/github", githubController.Disconnect)
-	// 戻り先は、認証のヘッダーが付かないので、グループの外に置く(state の署名と Cookie で確かめる)。
-	echoServer.GET("/api/v1/github/callback", githubController.Callback)
-	apiGroup.GET("/github/repositories", githubController.Repositories)
-	apiGroup.GET("/github/source", githubController.Source)
-	apiGroup.POST("/github/workflow", githubController.Publish)
-	apiGroup.GET("/github/builds", githubController.Build)
 	apiGroup.GET("/projects/:projectId/ingresses/:ingressId/log-exports", exportController.List)
 	apiGroup.POST("/projects/:projectId/ingresses/:ingressId/log-exports", exportController.Create)
 	apiGroup.PATCH("/projects/:projectId/ingresses/:ingressId/log-exports/:logExportId", exportController.Update)

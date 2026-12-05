@@ -35,3 +35,10 @@ spec:
       services:
         - name: frontend
           port: 3000
+    # GitHub のコンテナ。backend の /api/ より式が短いので、priority を指定して、先に当てる。
+    - kind: Rule
+      match: Host(`www.shconn.org`) && PathPrefix(`/api/v1/github`)
+      priority: 1000
+      services:
+        - name: github
+          port: 8080

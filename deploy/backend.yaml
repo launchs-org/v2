@@ -72,13 +72,6 @@ spec:
             - name: GOOGLE_OAUTH_CLIENT_SECRET
               valueFrom:
                 secretKeyRef: {name: launchs-secret, key: GOOGLE_OAUTH_CLIENT_SECRET, optional: true}
-            # GitHub の接続(dev-docs/endpoints/github.md)。無ければ、その機能は無効(EXPORT_CREDENTIAL_KEY も要る)。
-            - name: GITHUB_OAUTH_CLIENT_ID
-              valueFrom:
-                secretKeyRef: {name: launchs-secret, key: GITHUB_OAUTH_CLIENT_ID, optional: true}
-            - name: GITHUB_OAUTH_CLIENT_SECRET
-              valueFrom:
-                secretKeyRef: {name: launchs-secret, key: GITHUB_OAUTH_CLIENT_SECRET, optional: true}
           envFrom:
             - configMapRef:
                 name: launchs-config

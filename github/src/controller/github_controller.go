@@ -7,8 +7,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"launchs/backend/src/middlewares"
-	"launchs/backend/src/service"
-	"launchs/shared/apperror"
+	"launchs/github/src/service"
 	"launchs/shared/github"
 )
 
@@ -30,15 +29,11 @@ type GitHubUseCase interface {
 	Disconnect(requestContext context.Context, userID string) error
 	// Repositories は、リポジトリの一覧を返す。
 	Repositories(requestContext context.Context, userID string) ([]github.Repository, error)
-	// Source は、構成とイメージ名を返す。
-	Source(requestContext context.Context, userID string, fullName string) (github.Source, string, error)
-	// Publish は、workflow をコミットする。
-	Publish(requestContext context.Context, userID string, fullName string, choice github.BuildChoice) (string, error)
-	// Build は、ビルドの状況を返す。
-	Build(requestContext context.Context, userID string, fullName string) (service.GitHubBuild, error)
+	// Source は、構成を返す。
+	Source(requestContext context.Context, userID string, fullName string) (service.SourceView, error)
 }
 
-// GitHubController は、GitHub の接続とビルドの API。
+// GitHubController は、GitHub の接続と、リポジトリの読み取りの API。
 type GitHubController struct {
 	// useCase は、処理の本体。
 	useCase GitHubUseCase
@@ -56,19 +51,16 @@ func NewGitHubController(useCase GitHubUseCase) *GitHubController {
 	return &GitHubController{useCase: useCase}
 }
 
-// loginUserID は、ログインした利用者の ID を返す。API トークンでは使えない
-// (利用者の GitHub に書き込む操作を、機械のトークンに許さない)。
+// loginUserID は、ログインした利用者の ID を返す。このコンテナの認証は、ログインの access token だけを通すので、
+// API トークン(機械向け)では、利用者の GitHub を操作できない。
 //
 // 引数:
 //   - echoContext: Echo のリクエストの context。
 //
 // 戻り値:
-//   - ユーザー ID。API トークンなら forbidden。
+//   - ユーザー ID。
 func loginUserID(echoContext *echo.Context) (string, error) {
-	// API トークンは断る。
-	if middlewares.IsAPITokenRequest(echoContext) {
-		return "", apperror.New(apperror.KindForbidden, "GitHub の操作は、API トークンではできません")
-	}
+	// 認証のミドルウェアが入れた値を返す。
 	return middlewares.UserIDFrom(echoContext)
 }
 
@@ -110,44 +102,8 @@ type githubSourceResponse struct {
 	Folders []githubFolderResponse `json:"folders"`
 	// Dockerfiles は、Dockerfile のパス。
 	Dockerfiles []string `json:"dockerfiles"`
-}
-
-// githubPublishRequest は、差し込みの要求。
-type githubPublishRequest struct {
-	// Repository は、「所有者/名前」。
-	Repository string `json:"repository"`
-	// Method は、dockerfile か railpack。
-	Method string `json:"method"`
-	// Context は、フォルダー。
-	Context string `json:"context"`
-	// Dockerfile は、ファイル。
-	Dockerfile string `json:"dockerfile"`
-}
-
-// githubRunResponse は、実行 1 件の応答。
-type githubRunResponse struct {
-	// Status は、進み具合。
-	Status string `json:"status"`
-	// Conclusion は、結果。
-	Conclusion string `json:"conclusion"`
-	// URL は、GitHub の画面。
-	URL string `json:"url"`
-	// Commit は、コミットの SHA。
-	Commit string `json:"commit"`
-	// CreatedAt は、始まった日時。
-	CreatedAt string `json:"createdAt"`
-}
-
-// githubBuildResponse は、ビルドの状況の応答。
-type githubBuildResponse struct {
-	// Image は、公開先のイメージ名。
-	Image string `json:"image"`
-	// Runs は、直近の実行。
-	Runs []githubRunResponse `json:"runs"`
-	// Steps は、最新の実行の工程。
-	Steps []github.Step `json:"steps"`
-	// Pullable は、認証なしで取得できるか。
-	Pullable bool `json:"pullable"`
+	// Ports は、Dockerfile のパスごとの、EXPOSE のポート。
+	Ports map[string]int `json:"ports"`
 }
 
 // Status は、GET /github のハンドラー。
@@ -281,67 +237,14 @@ func (githubController *GitHubController) Source(echoContext *echo.Context) erro
 		return userError
 	}
 	// 構成を取得する。
-	source, image, sourceError := githubController.useCase.Source(echoContext.Request().Context(), userID, echoContext.QueryParam("repository"))
+	view, sourceError := githubController.useCase.Source(echoContext.Request().Context(), userID, echoContext.QueryParam("repository"))
 	if sourceError != nil {
 		return sourceError
 	}
 	// 応答の形にする。
-	response := githubSourceResponse{Image: image, Folders: []githubFolderResponse{}, Dockerfiles: source.Dockerfiles}
-	for _, folder := range source.Folders {
+	response := githubSourceResponse{Image: view.Image, Folders: []githubFolderResponse{}, Dockerfiles: view.Source.Dockerfiles, Ports: view.Ports}
+	for _, folder := range view.Source.Folders {
 		response.Folders = append(response.Folders, githubFolderResponse{Path: folder.Path, Kinds: folder.Kinds})
-	}
-	return echoContext.JSON(http.StatusOK, response)
-}
-
-// Publish は、POST /github/workflow のハンドラー。
-//
-// 引数:
-//   - echoContext: Echo のリクエストの context。
-//
-// 戻り値:
-//   - コミットの SHA(200)。
-func (githubController *GitHubController) Publish(echoContext *echo.Context) error {
-	// 利用者を確かめる。
-	userID, userError := loginUserID(echoContext)
-	if userError != nil {
-		return userError
-	}
-	// 本文を読む。
-	var request githubPublishRequest
-	if bindError := echoContext.Bind(&request); bindError != nil {
-		return apperror.Wrap(apperror.KindInvalidRequest, "リクエストの形が正しくありません", bindError)
-	}
-	// コミットする。
-	choice := github.BuildChoice{Method: github.BuildMethod(request.Method), Context: request.Context, Dockerfile: request.Dockerfile}
-	commit, publishError := githubController.useCase.Publish(echoContext.Request().Context(), userID, request.Repository, choice)
-	if publishError != nil {
-		return publishError
-	}
-	return echoContext.JSON(http.StatusOK, map[string]string{"commit": commit})
-}
-
-// Build は、GET /github/builds?repository= のハンドラー。
-//
-// 引数:
-//   - echoContext: Echo のリクエストの context。
-//
-// 戻り値:
-//   - ビルドの状況(200)。
-func (githubController *GitHubController) Build(echoContext *echo.Context) error {
-	// 利用者を確かめる。
-	userID, userError := loginUserID(echoContext)
-	if userError != nil {
-		return userError
-	}
-	// 状況を取得する。
-	build, buildError := githubController.useCase.Build(echoContext.Request().Context(), userID, echoContext.QueryParam("repository"))
-	if buildError != nil {
-		return buildError
-	}
-	// 応答の形にする。
-	response := githubBuildResponse{Image: build.Image, Runs: []githubRunResponse{}, Steps: build.Steps, Pullable: build.Pullable}
-	for _, run := range build.Runs {
-		response.Runs = append(response.Runs, githubRunResponse{Status: run.Status, Conclusion: run.Conclusion, URL: run.HTMLURL, Commit: run.HeadSHA, CreatedAt: run.CreatedAt})
 	}
 	return echoContext.JSON(http.StatusOK, response)
 }
