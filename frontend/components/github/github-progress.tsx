@@ -3,6 +3,7 @@
 import { useState } from "react"
 import useSWR from "swr"
 import { api, authenticatedFetcher } from "@/lib/api"
+import { docsUrl } from "@/lib/docs"
 import { BUILD_STEP_LABEL, messageOf, type GitHubApp } from "@/lib/github"
 
 /** アプリの状況を読み直す間隔(ミリ秒)。 */
@@ -107,6 +108,7 @@ export function GitHubProgress({ appId, onClose, onOpenDeploy }: { appId: string
       )}
       {actionError && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>{actionError}</div>}
       <div className="row" style={{ justifyContent: "flex-end", flexWrap: "wrap" }}>
+        <a className="lnk" style={{ marginRight: "auto", display: "inline-flex", alignItems: "center" }} href={docsUrl("github-why", "wait")} target="_blank" rel="noopener noreferrer">なんで?(待ち時間と失敗)</a>
         {app.status === "failed" && <button className="btn danger" type="button" disabled={busy} onClick={() => void act(async () => { await api.delete(`/api/v1/github/apps/${encodeURIComponent(app.appId)}`); onClose() }, "取り消せませんでした")}>取り消す</button>}
         <button className="btn" type="button" onClick={onClose}>閉じる</button>
         {app.status === "failed" && app.failedStage === "build" && <button className="btn primary" type="button" disabled={busy} onClick={() => void act(async () => { await api.post(`/api/v1/github/apps/${encodeURIComponent(app.appId)}/retry`); await mutate() }, "やり直せませんでした")}>もう一度ビルドする</button>}

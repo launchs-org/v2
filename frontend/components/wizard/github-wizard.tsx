@@ -8,6 +8,7 @@ import { GitHubProgress } from "@/components/github/github-progress"
 import { CACHE_POLL_MS, DATABASE_CHOICES, messageOf, rememberWizard, type GitHubApp, type GitHubRepositories, type GitHubSource, type GitHubStatus } from "@/lib/github"
 import { SPEC_CHOICES, validatePort } from "@/lib/wizard"
 import { parseDotenv } from "@/lib/dotenv"
+import { docsUrl } from "@/lib/docs"
 import type { Nav } from "@/lib/nav"
 import type { Project, QuotaResponse } from "@/lib/types"
 
@@ -19,6 +20,9 @@ const STEP = { repository: 0, build: 1, publish: 2, database: 3, storage: 4, run
 
 /** 確認のステップの番号。 */
 const LAST_STEP = STEP_LABELS.length - 1
+
+/** ステップごとの、説明のページの見出し(docs/github-why.md)。 */
+const STEP_ANCHORS = ["repository", "build", "publish", "database", "storage", "run", "build"]
 
 /** 推測できないときの、既定のポート。 */
 const DEFAULT_PORT = 8080
@@ -389,6 +393,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
             </div>
 
             <div className="row" style={{ justifyContent: "flex-end" }}>
+              <a className="lnk" style={{ marginRight: "auto", display: "inline-flex", alignItems: "center" }} href={docsUrl("github-why", STEP_ANCHORS[step])} target="_blank" rel="noopener noreferrer">なんで?(このページの説明)</a>
               <button className="btn" type="button" onClick={() => { setError(""); step === 0 ? onClose() : setStep(step - 1) }}>{step === 0 ? "キャンセル" : "戻る"}</button>
               {step > 0 && step < LAST_STEP && <button className="btn primary" type="button" onClick={next} disabled={step === STEP.build && !sourceReady}>次へ</button>}
               {step === LAST_STEP && <button className="btn primary" type="button" onClick={() => void create()} disabled={busy}>{busy ? "準備しています…" : "公開する"}</button>}
