@@ -412,7 +412,10 @@ export async function mockRequest<T>(path: string, method: string, body?: unknow
       }
     }
   } else if (segments[0] === "api" && segments[1] === "v1") {
-    if (segments[2] === "account" && segments[3] === "google-drive") {
+    if (segments[2] === "github" && segments.length === 3 && method === "GET") {
+      // 見せかけのモードでは、GitHub は使えないことにする。
+      result = { available: false, connected: false, login: "" }
+    } else if (segments[2] === "account" && segments[3] === "google-drive") {
       if (segments.length === 4 && method === "GET") result = clone(mockGoogleDrive)
       else if (segments[4] === "authorize" && method === "POST") {
         // 同意の画面は出さず、すぐにつながったことにする(同じ画面の中の移動にして、見せかけの状態と、ログインを保つ)。

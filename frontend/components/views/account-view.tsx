@@ -7,6 +7,7 @@ import { shortDateTime } from "@/lib/format-date"
 import type { LoginEventsResponse, User } from "@/lib/types"
 import { ApiTokenSection } from "@/components/api-token-section"
 import { CliSection } from "@/components/cli-section"
+import { GitHubSection } from "@/components/github-section"
 import { GoogleDriveSection } from "@/components/google-drive-section"
 import { InvitationSection } from "@/components/invitation-section"
 import { PasswordChangeForm } from "@/components/password-change"
@@ -45,6 +46,8 @@ export function AccountView({ user, refreshInterval, onLogout }: { user: User; r
       <ApiTokenSection refreshInterval={refreshInterval} />
 
       <CliSection />
+      {/* GitHub からのビルド */}
+      <GitHubSection />
       {/* Google Drive の接続(ingress のアクセスログの転送先に使う) */}
       <GoogleDriveSection refreshInterval={refreshInterval} />
       {/* 招待は、管理者だけ(サーバーも、毎回、管理者かどうかを DB で確かめる) */}
