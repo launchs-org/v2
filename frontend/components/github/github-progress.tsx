@@ -94,7 +94,7 @@ export function GitHubProgress({ appId, onClose, onOpenDeploy }: { appId: string
           </li>
         ))}
       </ul>
-      {app.message && <div className={`badge ${app.status === "failed" ? "b-bad" : "b-warn"}`} role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>{app.message}</div>}
+      {app.message && <div className={`badge ${app.status === "failed" ? "b-bad" : "b-warn"}`} role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>{app.message}</div>}
       {finished && app.url && <div className="card pad row" style={{ flexWrap: "wrap" }}><span className="mut">公開 URL</span><a className="lnk mono" href={app.url} target="_blank" rel="noreferrer">{app.url}</a></div>}
       {finished && app.url && <div className="faint" style={{ fontSize: 13 }}>反映と DNS が行き渡るまで、数分かかることがあります。</div>}
       {finished && app.autoUpdate && <div className="faint" style={{ fontSize: 13 }}>これからは、コードを push すると、自動で更新されます。</div>}
@@ -107,7 +107,7 @@ export function GitHubProgress({ appId, onClose, onOpenDeploy }: { appId: string
           </div>
         </details>
       )}
-      {actionError && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>{actionError}</div>}
+      {actionError && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>{actionError}</div>}
       <div className="row" style={{ justifyContent: "flex-end", flexWrap: "wrap" }}>
         <a className="lnk" style={{ marginRight: "auto", display: "inline-flex", alignItems: "center" }} href={docsUrl("github-why", "wait")} target="_blank" rel="noopener noreferrer">なんで?(待ち時間と失敗)</a>
         {app.status === "failed" && <button className="btn danger" type="button" disabled={busy} onClick={() => void act(async () => { await api.delete(`/api/v1/github/apps/${encodeURIComponent(app.appId)}`); onClose() }, "取り消せませんでした")}>取り消す</button>}

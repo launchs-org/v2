@@ -22,7 +22,7 @@ export function YamlViewer({ value, height = 320 }: { value: string; height?: nu
         height="100%"
         language="yaml"
         value={value}
-        theme="vs"
+        theme="light"
         loading={<pre className="codebox" style={{ margin: 0, height: "100%", border: 0, borderRadius: 0, overflow: "auto" }}>{value}</pre>}
         options={{
           readOnly: true,

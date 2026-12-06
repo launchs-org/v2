@@ -282,7 +282,7 @@ export function DeployWizard({ project, nav, onClose }: { project: Project; nav:
                   )
                 })}
               </div>
-              {(specFull || totalFull) && <div className="badge b-warn" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>{totalFull ? "デプロイの数が、上限に達しています。" : `${spec} の数が、上限に達しています。`}別のスペックを選ぶか、不要なデプロイを削除してください。</div>}
+              {(specFull || totalFull) && <div className="badge b-warn" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>{totalFull ? "デプロイの数が、上限に達しています。" : `${spec} の数が、上限に達しています。`}別のスペックを選ぶか、不要なデプロイを削除してください。</div>}
             </>
           )}
 
@@ -313,7 +313,7 @@ export function DeployWizard({ project, nav, onClose }: { project: Project; nav:
                 <div><dt>公開</dt><dd>{expose ? "する(Service + Ingress)" : "しない"}</dd></div>
                 {expose && <div><dt>ポート</dt><dd className="mono">{portText}</dd></div>}
               </dl>
-              {(specFull || totalFull) && <div className="badge b-warn" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>上限に達しているため、作成に失敗する可能性があります。</div>}
+              {(specFull || totalFull) && <div className="badge b-warn" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>上限に達しているため、作成に失敗する可能性があります。</div>}
             </>
           )}
 
@@ -334,7 +334,7 @@ export function DeployWizard({ project, nav, onClose }: { project: Project; nav:
             </>
           )}
 
-          {error && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>{error}</div>}
+          {error && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>{error}</div>}
         </div>
 
         {/* 下のボタン */}
