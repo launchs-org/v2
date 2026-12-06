@@ -1,0 +1,48 @@
+# launchs-managed: この行があるファイルだけを、launchs が上書きする
+name: launchs
+
+on:
+  push:
+    branches: ["__BRANCH__"]
+  workflow_dispatch:
+
+env:
+  BUILD_METHOD: '__METHOD__'
+  BUILD_CONTEXT: '__CONTEXT__'
+  DOCKERFILE: '__DOCKERFILE__'
+  RAILPACK_VERSION: '0.45.0'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+      - name: login
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: build
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/${GITHUB_REPOSITORY_ID}:${GITHUB_SHA}"
+          label="org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}"
+          if [ "$BUILD_METHOD" = "dockerfile" ]; then
+            docker build --file "$DOCKERFILE" --label "$label" -t "$image" "$BUILD_CONTEXT"
+          else
+            curl -sSL https://railpack.com/install.sh | sh -s -- --yes
+            docker run --privileged -d --name buildkit moby/buildkit
+            BUILDKIT_HOST=docker-container://buildkit railpack build "$BUILD_CONTEXT" --name "$image"
+            echo "FROM $image" | docker build --label "$label" -t "$image" -
+          fi
+      - name: push
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/${GITHUB_REPOSITORY_ID}:${GITHUB_SHA}"
+          for attempt in 1 2 3; do
+            docker push "$image" && exit 0
+            echo "push failed (attempt ${attempt})"
+            sleep 15
+          done
+          exit 1

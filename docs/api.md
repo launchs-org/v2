@@ -109,6 +109,9 @@ curl -H "Authorization: Bearer lkt_…" https://<このサービスのホスト>
 | `GET / POST` | `/projects/:projectId/ingresses/:ingressId/log-exports` | アクセスログの転送(webhook / Google Drive)の一覧・作成([アクセスログを外に残す](log-export.md)) |
 | `PATCH / DELETE` | `/projects/:projectId/ingresses/:ingressId/log-exports/:logExportId` | 転送の変更(有効・無効、URL、間隔)・削除(`/test` でテスト送信) |
 | `GET / DELETE` | `/account/google-drive` | アカウントの Google Drive の接続の状態・解除(`/authorize` で接続の URL) |
+| `GET / DELETE` | `/github` | GitHub の接続の状態・解除(`/authorize` で接続の URL。ログインのみ) |
+| `GET` | `/github/repositories`、`/github/source`、`/github/builds` | public リポジトリの一覧・構成・ビルドの状況 |
+| `POST` | `/github/workflow` | ビルドして公開する workflow をリポジトリに追加 |
 
 ### ボリューム・ConfigMap {#storage}
 
