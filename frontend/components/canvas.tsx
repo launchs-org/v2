@@ -74,7 +74,7 @@ function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targ
       ))}
       {data?.label && (
         <EdgeLabelRenderer>
-          <span className="mono" style={{ position: "absolute", transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, padding: "1px 6px", borderRadius: 6, background: "var(--ui-bg-muted)", border: "1px solid var(--line)", fontSize: 11, color: "var(--mut)", pointerEvents: "none" }}>{data.label}</span>
+          <span className="mono" style={{ position: "absolute", transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, padding: "1px 6px", borderRadius: 6, background: "#fff", border: "1px solid var(--line)", fontSize: 11, color: "var(--mut)", pointerEvents: "none" }}>{data.label}</span>
         </EdgeLabelRenderer>
       )}
     </>
@@ -139,7 +139,7 @@ export function Canvas({ model, selection, onSelect, onBackgroundClick, highligh
       onNodeClick={(_event, node) => { const data = node.data as NodeData; if (data.kind === "internet") return; onSelect(data.kind === "deploy" ? { kind: "deploy", id: data.id } : data.kind === "service" ? { kind: "deploy", id: data.deployId ?? "", tab: "service" } : data.kind === "ingress" ? { kind: "ingress", id: data.id } : { kind: "volume", id: data.id }) }}
       onPaneClick={onBackgroundClick}
     >
-      <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--ui-line)" />
+      <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="#D5D7E0" />
       <Controls showInteractive={false} position="bottom-left" style={{ marginLeft: 16, marginBottom: 16 }} />
     </ReactFlow>
   )

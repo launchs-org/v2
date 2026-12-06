@@ -62,7 +62,7 @@ export function SettingsView({ project, refreshInterval, nav, onChanged }: Proje
         <dl className="kv" style={{ margin: 0 }}><div><dt>ID</dt><dd className="mono">{project.projectId}</dd></div></dl>
       </div>
       <ApiTokenSection refreshInterval={refreshInterval} projectId={project.projectId} />
-      <div className="card pad" style={{ display: "flex", flexDirection: "column", gap: 12, borderColor: "var(--ui-line-bad)" }}>
+      <div className="card pad" style={{ display: "flex", flexDirection: "column", gap: 12, borderColor: "#FAD2CF" }}>
         <h2 className="h2" style={{ color: "var(--bad)" }}>プロジェクトの削除</h2>
         <div className="mut">デプロイ、Ingress、ボリューム(データごと)も、全て削除されます。元に戻せません。</div>
         <div><button className="btn danger" type="button" onClick={() => setConfirming(true)} disabled={busy || project.status === "deleting"}>プロジェクトを削除</button></div>

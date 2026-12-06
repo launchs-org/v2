@@ -287,7 +287,7 @@ export function TemplateWizard({ project, nav, onClose }: { project: Project; na
           {phase === "pick" && (
             <>
               {!templateData && !loadError && <div className="row mut"><span className="loader" />テンプレートを読み込んでいます</div>}
-              {loadError && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px", gap: 10 }}>テンプレートを取得できませんでした。<button className="btn sm" type="button" onClick={() => void reload()}>再試行</button></div>}
+              {loadError && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px", gap: 10 }}>テンプレートを取得できませんでした。<button className="btn sm" type="button" onClick={() => void reload()}>再試行</button></div>}
               {templateData && (
                 <>
                   <div className="row" style={{ gap: 8 }} role="group" aria-label="カテゴリ">
@@ -347,7 +347,7 @@ export function TemplateWizard({ project, nav, onClose }: { project: Project; na
                   return <div key={variable.name}><dt>{variable.label}</dt><dd className="mono">{shown}</dd></div>
                 })}
               </dl>
-              {quotaWarning && <div className="badge b-warn" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>デプロイかボリュームの数が、上限を超える可能性があります(クォータを確かめてください)。超える場合は、何も作らずに、お断りします。</div>}
+              {quotaWarning && <div className="badge b-warn" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>デプロイかボリュームの数が、上限を超える可能性があります(クォータを確かめてください)。超える場合は、何も作らずに、お断りします。</div>}
               <div className="faint" style={{ fontSize: 13 }}>作成には、数分かかることがあります。閉じても、作成は続きます。</div>
             </>
           )}
@@ -376,7 +376,7 @@ export function TemplateWizard({ project, nav, onClose }: { project: Project; na
             </>
           )}
 
-          {error && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>{error}</div>}
+          {error && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>{error}</div>}
         </div>
 
         {/* 下のボタン */}

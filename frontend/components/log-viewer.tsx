@@ -15,7 +15,7 @@ const IDLE_WAIT_MS = 2000
 const BOTTOM_SLACK = 24
 
 /** Pod の印に使う色(順に割り当てる)。 */
-const POD_COLORS = ["#0969da", "#0EA5E9", "#10B981", "#F59E0B", "#EC4899", "#14B8A6", "#8B5CF6", "#EF4444"]
+const POD_COLORS = ["#6D4AFF", "#0EA5E9", "#10B981", "#F59E0B", "#EC4899", "#14B8A6", "#8B5CF6", "#EF4444"]
 
 /** 画面に持つ、ログの1行。 */
 type Entry = {
@@ -83,7 +83,7 @@ export function LogViewer({ deployId, pods, options, refreshInterval, onReady, o
   const polling = !options.paused && refreshInterval > 0
 
   // Pod ごとの色(Pod の順に、色を割り当てる)。
-  const colors = useMemo(() => new Map(pods.map((pod, index) => [pod.podId, POD_COLORS[index % POD_COLORS.length] ?? "#0969da"])), [pods])
+  const colors = useMemo(() => new Map(pods.map((pod, index) => [pod.podId, POD_COLORS[index % POD_COLORS.length] ?? "#6D4AFF"])), [pods])
 
   // deploy か Pod の集合が変わったら、出力を空にして、取り直す。
   useEffect(() => {

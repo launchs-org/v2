@@ -280,7 +280,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
   const visible = allRepositories.filter((item) => (!owner || item.fullName.split("/")[0] === owner) && item.fullName.toLowerCase().includes(search.trim().toLowerCase()))
   // 一覧を、まだ一度も読めていないか。
   const listLoading = !repositories.error && (!repositories.data || (!repositories.data.fetchedAt && repositories.data.loading))
-  const alert = (text: string) => <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>{text}</div>
+  const alert = (text: string) => <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>{text}</div>
 
   return (
     <div className="modalbg" onDragOver={(event) => event.preventDefault()} onDrop={(event) => event.preventDefault()} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
@@ -521,7 +521,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
                       <li>ビルドしたイメージは、<b>誰でも取得できる状態</b>で公開されます。秘密の値は、コードに含めないでください。</li>
                     </ul>
                   </div>
-                  {full && <div className="badge b-warn" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>上限に達しているため、作れない可能性があります。</div>}
+                  {full && <div className="badge b-warn" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>上限に達しているため、作れない可能性があります。</div>}
                 </>
               )}
               {error && alert(error)}

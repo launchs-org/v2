@@ -173,7 +173,7 @@ export function ConfigMapMountsTab({ nav, deployId, projectId, refreshInterval, 
         {configMaps.length === 0 && list && <div className="mut">このプロジェクトに、ConfigMap がありません。<button className="lnk" type="button" onClick={() => nav.go("configmaps")}>ConfigMap を作る</button></div>}
         {rows.length === 0 && <div className="mut">マウントはありません。</div>}
         {outdated.length > 0 && (
-          <div className="badge b-info" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px", gap: 10 }}>
+          <div className="badge b-info" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px", gap: 10 }}>
             新しい版がある ConfigMap があります({outdated.length} 件)。
             <button className="btn sm" type="button" disabled={locked} onClick={() => setRows(rows.map((row) => row.revision > 0 && (latestOf.get(row.configMapId) ?? 0) > row.revision ? { ...row, revision: latestOf.get(row.configMapId) ?? row.revision } : row))}>すべて最新にする</button>
           </div>

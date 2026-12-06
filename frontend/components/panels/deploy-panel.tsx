@@ -150,7 +150,7 @@ export function DeployPanel(props: ProjectViewProps & { deployId: string; tab: D
         actions={<button className="btn sm danger" type="button" onClick={() => setConfirmDelete(true)} disabled={locked || busy}>削除</button>}
         onClose={onClose}
       >
-        {lockedMessage && <div className="badge b-warn" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>{lockedMessage}</div>}
+        {lockedMessage && <div className="badge b-warn" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>{lockedMessage}</div>}
         {/* タブ。 */}
         <div className="tabs" role="tablist">
           {TABS.map((item) => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={`tab ${tab === item.key ? "on" : ""}`} onClick={() => onTabChange(item.key)}>{item.label}{pendingTabs[item.key] && <span className="pdot" />}</button>)}

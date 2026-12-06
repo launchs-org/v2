@@ -1,42 +1,54 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import useSWR from "swr"
-import Button from "@mui/material/Button"
-import InputAdornment from "@mui/material/InputAdornment"
-import Link from "@mui/material/Link"
-import Paper from "@mui/material/Paper"
-import Table from "@mui/material/Table"
-import TableBody from "@mui/material/TableBody"
-import TableCell from "@mui/material/TableCell"
-import TableContainer from "@mui/material/TableContainer"
-import TableHead from "@mui/material/TableHead"
-import TableRow from "@mui/material/TableRow"
-import TextField from "@mui/material/TextField"
-import Typography from "@mui/material/Typography"
-import AddIcon from "@mui/icons-material/Add"
-import SearchIcon from "@mui/icons-material/Search"
 import { api, authenticatedFetcher } from "@/lib/api"
 import type { ProjectViewProps } from "@/lib/nav"
 import { validateProjectName } from "@/lib/project-name"
 import type { DeployListResponse, Project, VolumeListResponse } from "@/lib/types"
-import { Badge, Modal, ToastNotice } from "@/components/ui-kit"
+import { Badge, EmptyState, Modal, ToastNotice } from "@/components/ui-kit"
 import { TasksView } from "@/components/views/tasks-view"
 
-type ProjectsViewProps = Pick<ProjectViewProps, "nav" | "refreshInterval"> & { projects: Project[]; onRefresh: () => Promise<unknown> }
+type ProjectsViewProps = Pick<ProjectViewProps, "nav" | "refreshInterval"> & { search: string; createTick: number; projects: Project[]; onRefresh: () => Promise<unknown> }
 
 /**
- * プロジェクトの中の、資源の数(行ごとに取る)。
+ * プロジェクトのカード 1 枚(デプロイ数とボリューム数は、カードごとに取る)。カード全体を押すと、そのプロジェクトを開く。
  *
  * @param props.project プロジェクト。
- * @param props.kind 数える資源(デプロイかボリューム)。
  * @param props.refreshInterval 自動更新の間隔。
+ * @param props.nav 画面を移る操作。
+ * @param props.onRename 名前変更のボタンが押されたとき。
+ * @param props.onDelete 削除のボタンが押されたとき。
  */
-function ResourceCount({ project, kind, refreshInterval }: { project: Project; kind: "deploys" | "volumes"; refreshInterval: number }) {
-  // 一覧を取って、件数だけを出す。
-  const { data } = useSWR<DeployListResponse & VolumeListResponse>(`/api/v1/projects/${encodeURIComponent(project.projectId)}/${kind}?limit=100`, authenticatedFetcher, { refreshInterval })
-  // 読み込み中は「…」を出す。
-  return <>{data ? data[kind].length : "…"}</>
+function ProjectCard({ project, refreshInterval, nav, onRename, onDelete }: { project: Project; refreshInterval: number; nav: ProjectsViewProps["nav"]; onRename: () => void; onDelete: () => void }) {
+  const base = `/api/v1/projects/${encodeURIComponent(project.projectId)}`
+  const { data: deploys } = useSWR<DeployListResponse>(`${base}/deploys?limit=100`, authenticatedFetcher, { refreshInterval })
+  const { data: volumes } = useSWR<VolumeListResponse>(`${base}/volumes?limit=100`, authenticatedFetcher, { refreshInterval })
+  // 削除中・削除失敗の間は、開けない・変えられない(削除失敗は、削除をやり直せる)。
+  const locked = project.status === "deleting"
+  return (
+    <div className={`pcard ${locked ? "locked" : ""}`}>
+      {/* カード全体を、開くボタンにする(下の操作ボタンは、別に押せる)。 */}
+      <button className="pcard-open" type="button" onClick={() => nav.openProject(project)} disabled={locked} aria-label={`${project.name} を開く`}>
+        <div className="row" style={{ gap: 12, flexWrap: "nowrap", alignItems: "flex-start" }}>
+          <span className="pavatar" aria-hidden>{project.name.slice(0, 1).toUpperCase()}</span>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div className="pname disp" title={project.name}>{project.name}</div>
+            <div className="faint mono pid">{project.projectId.slice(0, 22)}</div>
+          </div>
+          <Badge status={project.status} />
+        </div>
+        <div className="pstats">
+          <div><b className="mono">{deploys ? deploys.deploys.length : "…"}</b><span className="faint">デプロイ</span></div>
+          <div><b className="mono">{volumes ? volumes.volumes.length : "…"}</b><span className="faint">ボリューム</span></div>
+        </div>
+      </button>
+      <div className="pcard-foot">
+        <button className="btn sm ghost" type="button" onClick={onRename} disabled={project.status !== "active"}>名前変更</button>
+        <button className="btn sm ghost danger" type="button" onClick={onDelete} disabled={locked}>削除</button>
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -44,25 +56,30 @@ function ResourceCount({ project, kind, refreshInterval }: { project: Project; k
  *
  * @param props.projects プロジェクトの一覧。
  * @param props.onRefresh 一覧を取り直す。
+ * @param props.search 検索の文字。
+ * @param props.createTick 増えたら、作成のダイアログを開く。
  */
-export function ProjectsView({ projects, refreshInterval, onRefresh, nav }: ProjectsViewProps) {
+export function ProjectsView({ projects, refreshInterval, onRefresh, nav, search, createTick }: ProjectsViewProps) {
   const [modal, setModal] = useState<"create" | "rename" | "delete" | null>(null)
   const [target, setTarget] = useState<Project | null>(null)
   const [name, setName] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [toast, setToast] = useState<{ message: string; error: boolean } | null>(null)
-  const [search, setSearch] = useState("")
+  const lastTick = useRef(createTick)
   const keyword = search.trim().toLowerCase()
   const rows = projects.filter((project) => !keyword || project.name.toLowerCase().includes(keyword) || project.projectId.toLowerCase().includes(keyword))
   const problem = validateProjectName(name.trim())
 
-  /** 作成のダイアログを開く。 */
-  function openCreate() {
-    setName("")
-    setError("")
-    setModal("create")
-  }
+  // 上のバーの「作成」が押されたら、作成のダイアログを開く。
+  useEffect(() => {
+    if (createTick !== lastTick.current) {
+      lastTick.current = createTick
+      setName("")
+      setError("")
+      setModal("create")
+    }
+  }, [createTick])
 
   /** 作成か名前変更を送る。作成したら、そのプロジェクトを開く。 */
   async function submit(event: React.FormEvent) {
@@ -108,45 +125,18 @@ export function ProjectsView({ projects, refreshInterval, onRefresh, nav }: Proj
 
   return (
     <>
-      <div className="ws">
-        {/* Google Cloud のコンソールの一覧と同じ、見出し・絞り込み・表の並び。 */}
-        <Paper variant="outlined" sx={{ borderRadius: "8px", overflow: "hidden" }}>
-          <div className="row" style={{ padding: "16px 20px", gap: 12 }}>
-            <Typography variant="h6" component="h1" sx={{ fontWeight: 400, flex: "1 1 auto" }}>プロジェクト <span className="mut">({projects.length})</span></Typography>
-            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>プロジェクトを作成</Button>
-          </div>
-          <div style={{ padding: "0 20px 12px" }}>
-            <TextField size="small" fullWidth value={search} onChange={(event) => setSearch(event.target.value)} placeholder="プロジェクトを探す" slotProps={{ htmlInput: { "aria-label": "検索" }, input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
-          </div>
-          <TableContainer>
-            <Table size="small" aria-label="プロジェクトの一覧">
-              <TableHead>
-                <TableRow><TableCell>名前</TableCell><TableCell>状態</TableCell><TableCell>デプロイ</TableCell><TableCell>ボリューム</TableCell><TableCell>ID</TableCell><TableCell>操作</TableCell></TableRow>
-              </TableHead>
-              <TableBody>
-                {rows.map((project) => (
-                  <TableRow key={project.projectId} hover>
-                    {/* 名前(押すと開く)。削除中は開けないので、文字だけにする。 */}
-                    <TableCell>{project.status === "deleting" ? project.name : <Link component="button" type="button" underline="hover" aria-label={`${project.name} を開く`} onClick={() => nav.openProject(project)} sx={{ fontSize: 14 }}>{project.name}</Link>}</TableCell>
-                    <TableCell><Badge status={project.status} /></TableCell>
-                    <TableCell><ResourceCount project={project} kind="deploys" refreshInterval={refreshInterval} /></TableCell>
-                    <TableCell><ResourceCount project={project} kind="volumes" refreshInterval={refreshInterval} /></TableCell>
-                    <TableCell><span className="mono" style={{ whiteSpace: "nowrap" }}>{project.projectId.slice(0, 22)}</span></TableCell>
-                    {/* 削除中は変えられない。削除に失敗したものは、削除をやり直せる。 */}
-                    <TableCell sx={{ whiteSpace: "nowrap" }}>
-                      <Button size="small" disabled={project.status !== "active"} onClick={() => { setTarget(project); setName(project.name); setError(""); setModal("rename") }}>名前変更</Button>
-                      <Button size="small" color="error" disabled={project.status === "deleting"} onClick={() => { setTarget(project); setModal("delete") }}>削除</Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {rows.length === 0 && <TableRow><TableCell colSpan={6} align="center" sx={{ color: "text.secondary", py: 4 }}>{projects.length === 0 ? "プロジェクトがありません。「プロジェクトを作成」から、最初のプロジェクトを作成してください。" : "一致するプロジェクトがありません。"}</TableCell></TableRow>}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Paper>
-      </div>
+      <div><h1 className="h1 disp">プロジェクト</h1></div>
+      {projects.length === 0 && <EmptyState title="プロジェクトがありません" description="右上のボタンから、最初のプロジェクトを作成してください。" />}
+      {projects.length > 0 && (
+        <div className="pgrid">
+          {rows.map((project) => <ProjectCard key={project.projectId} project={project} refreshInterval={refreshInterval} nav={nav} onRename={() => { setTarget(project); setName(project.name); setError(""); setModal("rename") }} onDelete={() => { setTarget(project); setModal("delete") }} />)}
+          {/* 新しく作るカード(上のバーの「作成」と同じ)。 */}
+          <button className="pcard pnew" type="button" onClick={() => { setName(""); setError(""); setModal("create") }}><span className="pplus" aria-hidden>+</span><span>新しいプロジェクト</span></button>
+          {rows.length === 0 && <div className="mut" style={{ gridColumn: "1 / -1" }}>一致するプロジェクトがありません。</div>}
+        </div>
+      )}
       {/* 全てのプロジェクトのタスク(作成・削除を含む。削除したプロジェクトのものも)。 */}
-      <div className="ws" style={{ marginTop: 28 }}>
+      <div style={{ marginTop: 28 }}>
         <h2 className="h2 disp" style={{ marginBottom: 12 }}>タスク</h2>
         <TasksView projects={projects} refreshInterval={refreshInterval} nav={nav} />
       </div>

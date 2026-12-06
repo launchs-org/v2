@@ -12,7 +12,7 @@ ConfigMap は、**設定ファイルを入れておく、ファイル棚**です
 |   | 環境変数 | ConfigMap |
 |---|---|---|
 | 向いているもの | 短い設定の値(`MODE=production` など) | 複数行のファイル(設定ファイル、証明書、HTML など) |
-| どこで | デプロイの[[起動設定]] | プロジェクトの[[ConfigMap]]の画面 → デプロイの[[ConfigMap]]タブ |
+| どこで | デプロイの[[起動設定]] | プロジェクトの[[ConfigMap]]タブ → デプロイの[[ConfigMap]]タブ |
 
 ![プロジェクトの「ConfigMap」タブ。設定ファイルの一覧と、編集](assets/images/tab-configmap.png)
 

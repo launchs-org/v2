@@ -1,9 +1,5 @@
 import type { Metadata, Viewport } from "next"
-// MUI の書式(emotion)を、サーバーで描いた画面にも入れる。
-import { AppRouterCacheProvider } from "@mui/material-nextjs/v16-appRouter"
 import "./globals.css"
-import { Providers } from "@/components/providers"
-import { themeVariables } from "@/lib/theme"
 
 export const metadata: Metadata = {
   title: "Launchs — Container Platform",
@@ -15,23 +11,18 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f7f7f5",
+  themeColor: "#F8F9FA",
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  // 色の変数は、html に置いて、全体で使う。
   return (
-    <html lang="ja" style={{ ...themeVariables, colorScheme: "light" } as React.CSSProperties}>
+    <html lang="ja">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;700&display=swap" />
       </head>
-      <body>
-        <AppRouterCacheProvider>
-          <Providers>{children}</Providers>
-        </AppRouterCacheProvider>
-      </body>
+      <body>{children}</body>
     </html>
   )
 }
