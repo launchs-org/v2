@@ -232,7 +232,7 @@ export function DeployWizard({ project, nav, onClose }: { project: Project; nav:
   return (
     <div className="modalbg" onMouseDown={(event) => { if (event.target === event.currentTarget && !running) onClose() }}>
       <style>{`.wiz-fade{animation:wizfade .18s ease-out}@keyframes wizfade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){.wiz-fade{animation:none}}`}</style>
-      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="wizard-title" tabIndex={-1} style={{ width: "min(760px,100%)", minHeight: 520 }}>
+      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="wizard-title" tabIndex={-1} style={{ width: "min(1000px,100%)", minHeight: "min(680px,88vh)" }}>
         <div className="row" style={{ gap: 12, flexWrap: "nowrap" }}>
           <KindIcon kind="deploy" size={36} />
           <div className="grow"><h2 id="wizard-title" className="h2" style={{ fontSize: 20 }}>はじめてのデプロイ</h2><div className="mut" style={{ fontSize: 13 }}>{project.name} に、アプリを起動します。</div></div>

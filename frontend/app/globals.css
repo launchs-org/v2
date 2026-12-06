@@ -554,3 +554,17 @@ body { color-scheme: light; }
 @media (max-width: 720px) {
   .login-page { padding: 32px 12px; }
 }
+
+/* ウィザードを、大きく見やすくする(広い画面だけ)。余白と、入力欄と文字を、少し大きくする。 */
+@media (min-width: 721px) {
+  .modal { padding: 28px 32px; gap: 20px; font-size: 15px; }
+  .modal .h2, .modal h2 { font-size: 20px; }
+  .modal .inp { min-height: 42px; font-size: 15px; }
+  .modal .btn { min-height: 40px; font-size: 14px; }
+  .modal .btn.sm { min-height: 34px; }
+}
+
+/* 詳細のパネルを、画面の一番上から下までの高さで使う(上のバーとタブで、縦が狭くならないように)。 */
+@media (min-width: 721px) {
+  .panel { position: fixed; top: 0; bottom: 0; z-index: 30; }
+}
