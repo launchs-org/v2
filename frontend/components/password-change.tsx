@@ -43,7 +43,7 @@ export function PasswordChangeForm({ currentLabel = "現在のパスワード", 
       <label className="lbl">{currentLabel}<input className="inp" type="password" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} required /></label>
       <label className="lbl">新しいパスワード<input className="inp" type="password" autoComplete="new-password" value={next} onChange={(event) => setNext(event.target.value)} placeholder="12文字以上" required /></label>
       <label className="lbl">新しいパスワード(確認)<input className="inp" type="password" autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required /></label>
-      {error && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px" }}>{error}</div>}
+      {error && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px" }}>{error}</div>}
       <div><button className="btn primary" type="submit" disabled={busy || !current || !next || !confirmation}>{busy ? "変更しています…" : "パスワードを変更"}</button></div>
     </form>
   )

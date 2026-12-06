@@ -45,7 +45,7 @@ export function GitHubPermissions({ permissionsUrl, beforeRedirect, onChanged }:
         {busy && <span className="spinner" aria-hidden="true" />}
         {busy ? "移動しています…" : "ログインし直す"}
       </button>
-      {error && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px", flexBasis: "100%" }}>{error}</div>}
+      {error && <div className="badge b-bad" role="alert" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px", flexBasis: "100%" }}>{error}</div>}
     </>
   )
 }
