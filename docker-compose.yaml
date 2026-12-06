@@ -270,6 +270,34 @@ services:
       - .:/app
       - go-module-cache:/go/pkg/mod
 
+  # GitHub の接続と、リポジトリから作るアプリ(/api/v1/github。dev-docs/endpoints/github.md)。ビルドを待って起動し、push のたびに反映する。
+  github:
+    build:
+      context: .
+      dockerfile: github/dockerfile
+      target: Develop
+    tty: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      temporal-namespace:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/app?sslmode=disable
+      AUTH_JWKS_URL: ${AUTH_JWKS_URL:-http://auth:8080/auth/.well-known/jwks.json}
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: default
+      INGRESS_BASE_DOMAIN: ${INGRESS_BASE_DOMAIN:-shconn.org}
+      INGRESS_RESERVED_SUBDOMAINS: ${INGRESS_RESERVED_SUBDOMAINS:-www,api,app,auth,admin,registry,logs,mail,static,docs,status,traefik,dashboard}
+      # token を暗号化する鍵(backend と同じ値)と、OAuth App。欠けていると、GitHub の機能は無効。
+      EXPORT_CREDENTIAL_KEY: ${EXPORT_CREDENTIAL_KEY:-}
+      GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
+      GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
+      GITHUB_OAUTH_REDIRECT_URL: ${GITHUB_OAUTH_REDIRECT_URL:-}
+    volumes:
+      - .:/app
+      - go-module-cache:/go/pkg/mod
+
   # 手元の CLI やツールから、deploy の Pod のポートにつなぐ中継(/tunnel。dev-docs/cli.md)。既定では k8s につながず、どの Pod にもつなげない。つなぐときは、docker-compose.kubernetes.yaml を重ねる。
   tunnel:
     build:

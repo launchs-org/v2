@@ -1,0 +1,7 @@
+# ko(Go のイメージのビルド)の設定。今の dockerfile の本番イメージと、同じ土台と、ビルドの指定にする。
+defaultBaseImage: gcr.io/distroless/static-debian12:nonroot
+defaultFlags:
+  - -trimpath
+defaultLdflags:
+  - -s
+  - -w

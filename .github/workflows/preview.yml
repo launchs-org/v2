@@ -1,0 +1,152 @@
+# プレビュー: プルリクエストに `preview` ラベルを付けると、その内容のイメージを作って GHCR に push する。
+# タグは pr-<番号>-<コミットの短い SHA>。latest は付けず、deploy/ も書き換えない。
+# 材料(.github/scripts/source-hash.sh)が同じイメージがあれば、作り直さずに、タグを付けるだけにする(src-<ハッシュ> のタグで探す)。
+# クラスターへの反映は、クラスターに届く端末で `bash deploy/preview.sh on <番号>`(deploy/preview.md)。
+name: preview
+
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+
+# 同じ PR に push が重なったら、古いビルドは止める。
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Go のサービスは、ko で、1 つのジョブの中で順に作る(shared/ と依存のコンパイル結果を、使い回すため)。
+  go-images:
+    # ラベルがあり、かつ、このリポジトリのブランチからの PR だけ(fork には、push の権限を渡さない)。
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'preview') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 反映するときに指すコミットと合わせるため、マージ後の仮のコミットではなく、PR の先頭を使う。
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: true
+          token: ${{ secrets.TEMPLATES_TOKEN || github.token }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          # コンパイル結果は、下の actions/cache で、まとめて保存する。
+          cache: false
+
+      # キーにコミットを含めて、毎回、新しい結果を保存し、直近のものから復元する。
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ko-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.event.pull_request.head.sha }}
+          restore-keys: |
+            ko-${{ runner.os }}-${{ hashFiles('go.sum') }}-
+            ko-${{ runner.os }}-
+
+      - uses: ko-build/setup-ko@v0.9
+        with:
+          version: v0.18.0
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: ko でビルドして push する(変わっていないサービスは、タグを付けるだけ)
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tag="pr-${NUMBER}-${HEAD_SHA::7}"
+          for name in backend worker watcher auth logcollector accessstats exporter tunnel admin github; do
+            echo "::group::${name}"
+            source_tag="src-$(bash .github/scripts/source-hash.sh "$name")"
+            if docker buildx imagetools inspect "${registry}/${name}:${source_tag}" >/dev/null 2>&1; then
+              echo "変更なし: ${name} は ${source_tag} を使い回す"
+              docker buildx imagetools create --tag "${registry}/${name}:${tag}" "${registry}/${name}:${source_tag}"
+            else
+              KO_DOCKER_REPO="${registry}/${name}" ko build --bare --sbom=none --tags="${tag},${source_tag}" \
+                --image-label="org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" "./${name}/src"
+            fi
+            echo "::endgroup::"
+          done
+
+  # frontend と migrate は Go ではないので、Docker で作る。
+  image:
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'preview') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: frontend, dockerfile: frontend/dockerfile}
+          - {name: migrate, dockerfile: migrations/dockerfile}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 反映するときに指すコミットと合わせるため、マージ後の仮のコミットではなく、PR の先頭を使う。
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: true
+          token: ${{ secrets.TEMPLATES_TOKEN || github.token }}
+
+      - name: イメージ名とタグを決める
+        id: image
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          repository="ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.name }}"
+          echo "ref=${repository}:pr-${NUMBER}-${HEAD_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "source=${repository}:src-$(bash .github/scripts/source-hash.sh "${{ matrix.name }}")" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 変わっていなければ、タグを付けるだけにする
+        id: reuse
+        env:
+          SOURCE: ${{ steps.image.outputs.source }}
+          REF: ${{ steps.image.outputs.ref }}
+        run: |
+          if docker buildx imagetools inspect "$SOURCE" >/dev/null 2>&1; then
+            docker buildx imagetools create --tag "$REF" "$SOURCE"
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/build-push-action@v6
+        if: steps.reuse.outputs.hit != 'true'
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          target: Production
+          push: true
+          tags: |
+            ${{ steps.image.outputs.ref }}
+            ${{ steps.image.outputs.source }}
+          # main のビルドのキャッシュは読むだけ(PR の内容を、本番のビルドに混ぜない)。
+          cache-from: type=gha,scope=${{ matrix.name }}

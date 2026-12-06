@@ -109,3 +109,14 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: temporal
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: github
+  namespace: launchs
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: github

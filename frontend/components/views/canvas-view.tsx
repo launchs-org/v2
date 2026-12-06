@@ -17,6 +17,7 @@ import { IngressPanel } from "@/components/panels/ingress-panel"
 import { VolumePanel } from "@/components/panels/volume-panel"
 import { ResizeHandle, usePanelWidth } from "@/components/panels/resize-handle"
 import { WizardLauncher } from "@/components/wizard/wizard-launcher"
+import { GitHubAppStrip } from "@/components/github/github-app-strip"
 import { ErrorState, LoadingState, Modal, ToastNotice } from "@/components/ui-kit"
 import type { DeployTab } from "@/lib/nav"
 
@@ -33,7 +34,7 @@ type CanvasViewProps = ProjectViewProps & {
 
 /** 「+ 追加」メニューの項目。 */
 const ADD_ITEMS: { key: "deploy" | "volume" | "ingress"; kind: Kind; title: string; description: string }[] = [
-  { key: "deploy", kind: "deploy", title: "デプロイ", description: "テンプレート、またはイメージから、アプリを作る" },
+  { key: "deploy", kind: "deploy", title: "デプロイ", description: "GitHub、テンプレート、イメージから、アプリを作る" },
   { key: "volume", kind: "volume", title: "ボリューム", description: "消えないデータの置き場所" },
   { key: "ingress", kind: "ingress", title: "Ingress", description: "インターネットに公開する入口" },
 ]
@@ -132,11 +133,12 @@ export function CanvasView(props: CanvasViewProps) {
             <div className="card pad" style={{ maxWidth: 460, textAlign: "center", display: "flex", flexDirection: "column", gap: 14, alignItems: "center", boxShadow: "0 10px 30px rgba(32,33,36,.08)" }}>
               <KindIcon kind="deploy" size={52} />
               <h2 className="h2" style={{ fontSize: 20 }}>最初のデプロイを作りましょう</h2>
-              <div className="mut">イメージ名を入れるだけで、アプリを起動して、インターネットに公開できます。</div>
+              <div className="mut">GitHub のリポジトリを選ぶだけで、アプリを起動して、インターネットに公開できます。</div>
               <button className="btn primary" type="button" style={{ minHeight: 46, padding: "0 28px", fontSize: 15 }} onClick={nav.openWizard}>+ デプロイを追加</button>
             </div>
           </div>
         )}
+        <GitHubAppStrip projectId={project.projectId} refreshInterval={refreshInterval} onOpenDeploy={(deployId) => nav.openDeploy(deployId)} />
         <div className="canvas-add">
           <button className="btn primary" type="button" onClick={() => setMenuOpen((current) => !current)} aria-expanded={menuOpen} disabled={busy}>+ 追加</button>
           {menuOpen && (
