@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next"
-// Cloudscape(AWS のデザインシステム)の、書体と基本の見た目。
-import "@cloudscape-design/global-styles/index.css"
+// MUI の書式(emotion)を、サーバーで描いた画面にも入れる。
+import { AppRouterCacheProvider } from "@mui/material-nextjs/v16-appRouter"
 import "./globals.css"
+import { Providers } from "@/components/providers"
 import { themeVariables } from "@/lib/theme"
 
 export const metadata: Metadata = {
@@ -14,19 +15,23 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0F141A",
+  themeColor: "#ffffff",
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  // デザイントークンから作った色の変数は、html に置いて、全体で使う。
+  // 色の変数は、html に置いて、全体で使う。
   return (
     <html lang="ja" style={themeVariables as React.CSSProperties}>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap" />
       </head>
-      <body>{children}</body>
+      <body>
+        <AppRouterCacheProvider>
+          <Providers>{children}</Providers>
+        </AppRouterCacheProvider>
+      </body>
     </html>
   )
 }

@@ -1,7 +1,12 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import StatusIndicator, { type StatusIndicatorProps } from "@cloudscape-design/components/status-indicator"
+import CircularProgress from "@mui/material/CircularProgress"
+import CheckCircleIcon from "@mui/icons-material/CheckCircle"
+import ErrorIcon from "@mui/icons-material/Error"
+import InfoIcon from "@mui/icons-material/Info"
+import PauseCircleOutlineIcon from "@mui/icons-material/PauseCircleOutlined"
+import WarningIcon from "@mui/icons-material/Warning"
 import { AlertCircle, Check, X } from "lucide-react"
 
 /** 状態を、バッジの色と、表示する言葉にする(モックの b-ok / b-info / b-warn / b-bad / b-dim)。live は、変化の途中で、点が点滅する。 */
@@ -24,19 +29,26 @@ const STATUS_VIEW: Record<string, { label: string; cls: string; live?: boolean }
   admin: { label: "管理者", cls: "b-info" },
 }
 
-/** 色の区分を、Cloudscape の状態表示の種類にする(変化の途中のものは、回るマーク)。 */
-const INDICATOR_TYPE: Record<string, StatusIndicatorProps.Type> = { "b-ok": "success", "b-info": "info", "b-warn": "warning", "b-bad": "error", "b-dim": "stopped" }
+/** 色の区分ごとの、マークと文字の色。 */
+const TONE: Record<string, { icon: React.ReactNode; color: string }> = {
+  "b-ok": { icon: <CheckCircleIcon sx={{ fontSize: 18 }} />, color: "var(--ui-ok)" },
+  "b-info": { icon: <InfoIcon sx={{ fontSize: 18 }} />, color: "var(--ui-accent)" },
+  "b-warn": { icon: <WarningIcon sx={{ fontSize: 18 }} />, color: "var(--ui-warn)" },
+  "b-bad": { icon: <ErrorIcon sx={{ fontSize: 18 }} />, color: "var(--ui-bad)" },
+  "b-dim": { icon: <PauseCircleOutlineIcon sx={{ fontSize: 18 }} />, color: "var(--ui-text-mut)" },
+}
 
 /**
- * 状態の表示(Cloudscape の StatusIndicator。マークと色つきの文字)。
+ * 状態の表示(Google Cloud のコンソールのように、マークと色つきの文字)。
  *
  * @param props.status API の状態の文字列(知らない値は、そのまま、灰色で出す)。
  */
 export function Badge({ status }: { status: string }) {
   // 知らない状態は、そのままの文字を、灰色で出す。
   const view = STATUS_VIEW[status] ?? { label: status, cls: "b-dim" }
-  // 変化の途中は「進行中」の回るマーク、それ以外は、色の区分に合わせたマーク。
-  return <StatusIndicator type={view.live ? "in-progress" : INDICATOR_TYPE[view.cls]}>{view.label}</StatusIndicator>
+  const tone = TONE[view.cls] ?? TONE["b-dim"]
+  // 変化の途中は、回るマーク。それ以外は、色の区分に合わせたマーク。
+  return <span className="sr-status" style={{ color: tone.color }}>{view.live ? <CircularProgress size={16} thickness={5} color="inherit" /> : tone.icon}{view.label}</span>
 }
 
 /** 以前の名前(互換)。 */
@@ -144,7 +156,7 @@ export function ToastNotice({ message, type = "success", onDismiss }: { message:
     return () => window.clearTimeout(timer)
   }, [message, onDismiss])
   if (!message) return null
-  return <div className="toast" role={type === "error" ? "alert" : "status"} style={type === "error" ? { background: "var(--cs-bad)" } : undefined}>{type === "error" ? <AlertCircle size={16} /> : <Check size={16} />}<span>{message}</span><button className="btn sm ghost" type="button" onClick={onDismiss} style={{ color: "#fff" }}>閉じる</button></div>
+  return <div className="toast" role={type === "error" ? "alert" : "status"} style={type === "error" ? { background: "var(--ui-bad)" } : undefined}>{type === "error" ? <AlertCircle size={16} /> : <Check size={16} />}<span>{message}</span><button className="btn sm ghost" type="button" onClick={onDismiss} style={{ color: "#fff" }}>閉じる</button></div>
 }
 
 export function formattedDate(value: string) {

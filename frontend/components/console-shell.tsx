@@ -3,19 +3,33 @@
 import { docsUrl } from "@/lib/docs"
 import { useEffect, useState } from "react"
 import useSWR from "swr"
-import BreadcrumbGroup from "@cloudscape-design/components/breadcrumb-group"
-import Button from "@cloudscape-design/components/button"
-import Select from "@cloudscape-design/components/select"
-import SideNavigation, { type SideNavigationProps } from "@cloudscape-design/components/side-navigation"
-import Toggle from "@cloudscape-design/components/toggle"
-import TopNavigation from "@cloudscape-design/components/top-navigation"
+import Breadcrumbs from "@mui/material/Breadcrumbs"
+import Button from "@mui/material/Button"
+import Link from "@mui/material/Link"
+import Menu from "@mui/material/Menu"
+import MenuItem from "@mui/material/MenuItem"
+import Switch from "@mui/material/Switch"
+import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown"
+import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined"
+import FolderOutlinedIcon from "@mui/icons-material/FolderOutlined"
+import HubOutlinedIcon from "@mui/icons-material/HubOutlined"
+import InsertChartOutlinedIcon from "@mui/icons-material/InsertChartOutlined"
+import LabelOutlinedIcon from "@mui/icons-material/LabelOutlined"
+import NavigateNextIcon from "@mui/icons-material/NavigateNext"
+import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone"
+import OpenInNewIcon from "@mui/icons-material/OpenInNew"
+import PersonOutlineIcon from "@mui/icons-material/PersonOutlined"
+import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined"
+import SpeedIcon from "@mui/icons-material/Speed"
+import SubjectIcon from "@mui/icons-material/Subject"
+import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined"
 import { authenticatedFetcher } from "@/lib/api"
 import { usePending } from "@/lib/pending"
 import { rememberedWizard } from "@/lib/github"
 import type { DeployTab, Nav, Selection, View } from "@/lib/nav"
 import type { Project, ProjectEventListResponse, ProjectListResponse, ProjectTaskListResponse, User } from "@/lib/types"
 import { useNarrow } from "@/lib/use-narrow"
-import { topNavigationStrings } from "@/lib/top-navigation"
+import { AccountMenu, AppFrame, type NavSection } from "@/components/app-frame"
 import { PendingPopover } from "@/components/pending-popover"
 import { ErrorState, LoadingState } from "@/components/ui-kit"
 import { ProjectsView } from "@/components/views/projects-view"
@@ -39,13 +53,21 @@ const PROJECT_TABS: View[] = ["canvas", "configmaps", "tags", "metrics", "tasks"
 /** アカウント全体の画面(左のナビゲーション)。 */
 const ACCOUNT_TABS: View[] = ["projects", "quota", "account"]
 
+/** 左のナビゲーションのアイコン。 */
+const ICON: Record<View, React.ReactNode> = {
+  projects: <FolderOutlinedIcon fontSize="small" />, quota: <SpeedIcon fontSize="small" />, account: <PersonOutlineIcon fontSize="small" />,
+  canvas: <HubOutlinedIcon fontSize="small" />, configmaps: <DescriptionOutlinedIcon fontSize="small" />, tags: <LabelOutlinedIcon fontSize="small" />,
+  metrics: <InsertChartOutlinedIcon fontSize="small" />, tasks: <AssignmentOutlinedIcon fontSize="small" />, events: <NotificationsNoneIcon fontSize="small" />,
+  logs: <SubjectIcon fontSize="small" />, settings: <SettingsOutlinedIcon fontSize="small" />,
+}
+
 /** 最後に開いたプロジェクトを覚えるキー(localStorage)。 */
 const LAST_PROJECT_KEY = "launchs.lastProject"
 
 type ConsoleShellProps = { user: User; onLogout: () => Promise<void> }
 
 /**
- * ログイン後の外枠(AWS のコンソール風)。上は濃い色のバー、左はナビゲーション、右上はパンくずと操作、その下が本体。
+ * ログイン後の外枠(Google Cloud のコンソール風)。上は白いバー、左はナビゲーション、本体の上にパンくずと操作。
  * 本体の既定は「構成図」(キャンバス)。カードを押すと、右にパネルが開く。
  *
  * @param props.user ログインしているユーザー。
@@ -104,106 +126,97 @@ export function ConsoleShell({ user, onLogout }: ConsoleShellProps) {
     openWizard: () => setWizardOpen(true),
   }
 
-  /** ナビゲーションやパンくずで画面を選んだとき。href は "#画面の名前"。狭い画面では、ナビゲーションを閉じる。 */
-  function follow(href: string) {
-    nav.go(href.slice(1) as View)
-    if (narrow) setNavOpen(false)
-  }
-
   /** 画面の名前(狭い画面の構成図は「リソース」)。 */
   const label = (key: View) => (key === "canvas" && narrow ? "リソース" : LABEL[key])
 
-  /** ナビゲーションの 1 項目。 */
-  const link = (key: View, info?: React.ReactNode): SideNavigationProps.Link => ({ type: "link", text: label(key), href: `#${key}`, info })
+  /** 左のナビゲーションの項目。 */
+  const entry = (key: View, info?: React.ReactNode) => ({ key, label: label(key), icon: ICON[key], info })
 
   // プロジェクトを開いているときは、その中の画面と、全体の画面を、分けて出す。
-  const navItems: SideNavigationProps.Item[] = inProject && project
+  const sections: NavSection[] = inProject && project
     ? [
-        ...PROJECT_TABS.map((key) => link(key,
-          key === "events" ? <EventsTabBadge project={project} refreshInterval={refreshInterval} />
-            : key === "tasks" ? <TasksTabBadge project={project} refreshInterval={refreshInterval} />
-              : undefined)),
-        { type: "divider" },
+        {
+          title: "プロジェクト",
+          items: PROJECT_TABS.map((key) => entry(key,
+            key === "events" ? <EventsTabBadge project={project} refreshInterval={refreshInterval} />
+              : key === "tasks" ? <TasksTabBadge project={project} refreshInterval={refreshInterval} />
+                : undefined)),
+        },
         // 「プロジェクト」は、見出しと紛れないように、「プロジェクト一覧」にする。
-        ...ACCOUNT_TABS.map((key) => ({ ...link(key), text: key === "projects" ? "プロジェクト一覧" : LABEL[key] })),
+        { title: "アカウント", items: ACCOUNT_TABS.map((key) => ({ ...entry(key), label: key === "projects" ? "プロジェクト一覧" : LABEL[key] })) },
       ]
-    : ACCOUNT_TABS.map((key) => link(key, key === "projects" && data ? <span className="counter">{projects.length}</span> : undefined))
+    : [{ items: ACCOUNT_TABS.map((key) => entry(key, key === "projects" && data ? <span className="counter">{projects.length}</span> : undefined)) }]
+
+  // プロジェクトを選ぶメニューを開いている位置(閉じているときは null)。
+  const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null)
 
   // パンくず(プロジェクト > 名前 > 画面)。
-  const crumbs = inProject && project
-    ? [{ text: LABEL.projects, href: "#projects" }, { text: project.name, href: "#canvas" }, { text: label(view), href: `#${view}` }]
-    : [{ text: "Launchs", href: "#projects" }, { text: LABEL[view], href: `#${view}` }]
+  const crumbs: { text: string; view: View }[] = inProject && project
+    ? [{ text: LABEL.projects, view: "projects" }, { text: project.name, view: "canvas" }, { text: label(view), view }]
+    : [{ text: "Launchs", view: "projects" }, { text: LABEL[view], view }]
 
   return (
-    <div className="app">
-      <div className="shell">
-        <div className="shell-top">
-          <TopNavigation
-            identity={{ href: "#projects", title: "Launchs", onFollow: (event) => { event.preventDefault(); nav.go("projects") } }}
-            utilities={[
-              // 利用者向けのドキュメント(新しいタブで開く)。
-              { type: "button", text: "ドキュメント", href: docsUrl(), external: true, externalIconAriaLabel: "(新しいタブで開く)" },
-              {
-                type: "menu-dropdown",
-                text: user.userName,
-                ariaLabel: "ユーザーメニュー",
-                iconName: "user-profile",
-                items: [...ACCOUNT_TABS.map((key) => ({ id: key, text: key === "projects" ? "プロジェクト一覧" : LABEL[key] })), { id: "logout", text: "ログアウト" }],
-                onItemClick: (event) => { if (event.detail.id === "logout") void onLogout(); else nav.go(event.detail.id as View) },
-              },
-            ]}
-            i18nStrings={topNavigationStrings}
-          />
+    <AppFrame
+      brand="Launchs"
+      onBrand={() => nav.go("projects")}
+      start={project && (
+        <>
+          {/* プロジェクトの選択(Google Cloud のコンソールの、プロジェクトの選択と同じ位置)。 */}
+          <Button color="inherit" aria-label="プロジェクトを切り替え" aria-haspopup="menu" onClick={(event) => setPickerAnchor(event.currentTarget)} endIcon={<ArrowDropDownIcon />} sx={{ ml: 1, maxWidth: { xs: 140, sm: 280 }, border: "1px solid var(--ui-line)", color: "var(--ui-text)", justifyContent: "space-between" }}>
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{project.name}</span>
+          </Button>
+          <Menu anchorEl={pickerAnchor} open={pickerAnchor !== null} onClose={() => setPickerAnchor(null)} slotProps={{ paper: { sx: { minWidth: 240, border: "1px solid var(--ui-line)" } } }}>
+            {projects.map((candidate) => <MenuItem key={candidate.projectId} selected={candidate.projectId === project.projectId} onClick={() => { setPickerAnchor(null); nav.openProject(candidate) }}>{candidate.name}</MenuItem>)}
+          </Menu>
+        </>
+      )}
+      end={(
+        <>
+          {/* 利用者向けのドキュメント(新しいタブで開く)。狭い画面では、ユーザーメニューに入れる。 */}
+          {!narrow && <Button color="inherit" href={docsUrl()} target="_blank" rel="noopener noreferrer" endIcon={<OpenInNewIcon fontSize="small" />} sx={{ color: "var(--ui-text-mut)" }}>ドキュメント</Button>}
+          <AccountMenu userName={user.userName} items={[
+            ...ACCOUNT_TABS.map((key) => ({ label: key === "projects" ? "プロジェクト一覧" : LABEL[key], onClick: () => nav.go(key) })),
+            { label: "ドキュメント", onClick: () => { window.open(docsUrl(), "_blank", "noopener,noreferrer") } },
+            { label: "ログアウト", onClick: () => void onLogout() },
+          ]} />
+        </>
+      )}
+      sections={sections}
+      activeKey={view}
+      onNavigate={(key) => { nav.go(key as View); if (narrow) setNavOpen(false) }}
+      navOpen={navOpen}
+      onToggleNav={() => setNavOpen((current) => !current)}
+    >
+      <div className="topbar">
+        <div className="topbar-crumbs">
+          <Breadcrumbs aria-label="パンくず" separator={<NavigateNextIcon fontSize="small" />} sx={{ fontSize: 14 }}>
+            {crumbs.map((crumb, index) => index < crumbs.length - 1
+              ? <Link key={crumb.text} component="button" type="button" underline="hover" onClick={() => nav.go(crumb.view)} sx={{ fontSize: 14, maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{crumb.text}</Link>
+              : <span key={crumb.text} style={{ color: "var(--ui-text)", fontWeight: 500 }}>{crumb.text}</span>)}
+          </Breadcrumbs>
         </div>
-        <div className="workarea">
-          {navOpen && (
-            <nav className="sidenav">
-              <SideNavigation
-                header={{ text: inProject && project ? "プロジェクト" : "メニュー", href: "#projects" }}
-                itemsControl={inProject && project ? (
-                  <div className="sidenav-control">
-                    <Select
-                      ariaLabel="プロジェクトを切り替え"
-                      selectedOption={{ value: project.projectId, label: project.name }}
-                      options={projects.map((candidate) => ({ value: candidate.projectId, label: candidate.name }))}
-                      onChange={({ detail }) => { const next = projects.find((candidate) => candidate.projectId === detail.selectedOption.value); if (next) nav.openProject(next) }}
-                    />
-                  </div>
-                ) : undefined}
-                activeHref={`#${view}`}
-                items={navItems}
-                onFollow={(event) => { event.preventDefault(); follow(event.detail.href) }}
-              />
-            </nav>
-          )}
-          <div className="mainarea">
-            <div className="topbar">
-              <Button variant="icon" iconName="menu" ariaLabel="ナビゲーションを開閉" ariaExpanded={navOpen} onClick={() => setNavOpen((current) => !current)} />
-              <div className="topbar-crumbs">
-                <BreadcrumbGroup ariaLabel="パンくず" expandAriaLabel="省略した項目を表示" items={crumbs} onFollow={(event) => { event.preventDefault(); nav.go(event.detail.href.slice(1) as View) }} />
-              </div>
-              {project && <TopPending project={project} refreshInterval={refreshInterval} nav={nav} />}
-              <Toggle checked={polling} onChange={({ detail }) => setPolling(detail.checked)} ariaLabel="自動更新の切り替え">{narrow ? "" : "自動更新"}</Toggle>
-            </div>
-
-            {error && !data && <div className="page"><ErrorState message="API に接続できません。" onRetry={() => void mutate()} /></div>}
-            {!data && !error && <div className="page"><LoadingState /></div>}
-            {data && view === "projects" && <div className="page"><ProjectsView projects={projects} refreshInterval={refreshInterval} onRefresh={mutate} nav={nav} /></div>}
-            {data && view === "quota" && <div className="page"><QuotaView refreshInterval={refreshInterval} /></div>}
-            {data && view === "account" && <div className="page"><AccountView user={user} refreshInterval={refreshInterval} onLogout={onLogout} /></div>}
-            {data && !project && PROJECT_TABS.includes(view) && <div className="page"><ProjectsView projects={projects} refreshInterval={refreshInterval} onRefresh={mutate} nav={nav} /></div>}
-            {project && view === "canvas" && <CanvasView project={project} refreshInterval={refreshInterval} nav={nav} selection={selection} deployTab={deployTab} onDeployTabChange={setDeployTab} wizardOpen={wizardOpen} onWizardClose={() => setWizardOpen(false)} />}
-            {project && view === "configmaps" && <div className="page"><ConfigMapsView project={project} refreshInterval={refreshInterval} nav={nav} /></div>}
-            {project && view === "tags" && <div className="page"><TagsView project={project} refreshInterval={refreshInterval} nav={nav} /></div>}
-            {project && view === "metrics" && <div className="page"><MetricsView project={project} refreshInterval={refreshInterval} /></div>}
-            {project && view === "tasks" && <div className="page fill"><TasksView project={project} refreshInterval={refreshInterval} nav={nav} /></div>}
-            {project && view === "events" && <div className="page fill"><EventsView project={project} refreshInterval={refreshInterval} nav={nav} /></div>}
-            {project && view === "logs" && <div className="page fill"><LogsView project={project} refreshInterval={refreshInterval} nav={nav} /></div>}
-            {project && view === "settings" && <div className="page"><SettingsView project={project} refreshInterval={refreshInterval} nav={nav} onChanged={() => void mutate()} /></div>}
-          </div>
-        </div>
+        {project && <TopPending project={project} refreshInterval={refreshInterval} nav={nav} />}
+        <label className="sr-status" style={{ cursor: "pointer" }}>
+          <Switch size="small" checked={polling} onChange={(event) => setPolling(event.target.checked)} slotProps={{ input: { "aria-label": "自動更新の切り替え" } }} />
+          {narrow ? null : "自動更新"}
+        </label>
       </div>
-    </div>
+
+      {error && !data && <div className="page"><ErrorState message="API に接続できません。" onRetry={() => void mutate()} /></div>}
+      {!data && !error && <div className="page"><LoadingState /></div>}
+      {data && view === "projects" && <div className="page"><ProjectsView projects={projects} refreshInterval={refreshInterval} onRefresh={mutate} nav={nav} /></div>}
+      {data && view === "quota" && <div className="page"><QuotaView refreshInterval={refreshInterval} /></div>}
+      {data && view === "account" && <div className="page"><AccountView user={user} refreshInterval={refreshInterval} onLogout={onLogout} /></div>}
+      {data && !project && PROJECT_TABS.includes(view) && <div className="page"><ProjectsView projects={projects} refreshInterval={refreshInterval} onRefresh={mutate} nav={nav} /></div>}
+      {project && view === "canvas" && <CanvasView project={project} refreshInterval={refreshInterval} nav={nav} selection={selection} deployTab={deployTab} onDeployTabChange={setDeployTab} wizardOpen={wizardOpen} onWizardClose={() => setWizardOpen(false)} />}
+      {project && view === "configmaps" && <div className="page"><ConfigMapsView project={project} refreshInterval={refreshInterval} nav={nav} /></div>}
+      {project && view === "tags" && <div className="page"><TagsView project={project} refreshInterval={refreshInterval} nav={nav} /></div>}
+      {project && view === "metrics" && <div className="page"><MetricsView project={project} refreshInterval={refreshInterval} /></div>}
+      {project && view === "tasks" && <div className="page fill"><TasksView project={project} refreshInterval={refreshInterval} nav={nav} /></div>}
+      {project && view === "events" && <div className="page fill"><EventsView project={project} refreshInterval={refreshInterval} nav={nav} /></div>}
+      {project && view === "logs" && <div className="page fill"><LogsView project={project} refreshInterval={refreshInterval} nav={nav} /></div>}
+      {project && view === "settings" && <div className="page"><SettingsView project={project} refreshInterval={refreshInterval} nav={nav} onChanged={() => void mutate()} /></div>}
+    </AppFrame>
   )
 }
 

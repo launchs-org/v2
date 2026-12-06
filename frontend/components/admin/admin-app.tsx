@@ -1,8 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import SideNavigation from "@cloudscape-design/components/side-navigation"
-import TopNavigation from "@cloudscape-design/components/top-navigation"
+import Button from "@mui/material/Button"
+import { AccountMenu, AppFrame } from "@/components/app-frame"
+import { useNarrow } from "@/lib/use-narrow"
 import { AdminAccessLogs } from "@/components/admin/admin-access-logs"
 import { AdminDeploys } from "@/components/admin/admin-deploys"
 import { AdminQuota } from "@/components/admin/admin-quota"
@@ -15,7 +16,6 @@ import { InvitationSection } from "@/components/invitation-section"
 import { LoginScreen, type LoginInput } from "@/components/login-screen"
 import { ForcedPasswordScreen } from "@/components/password-change"
 import { ApiError, clearSessionTokens, restoreSession, signIn, signOut } from "@/lib/api"
-import { topNavigationStrings } from "@/lib/top-navigation"
 import type { User } from "@/lib/types"
 
 /** 管理画面の画面の一覧(左のナビゲーション)。 */
@@ -46,6 +46,10 @@ export function AdminApp() {
   const [authReady, setAuthReady] = useState(false)
   const [authenticating, setAuthenticating] = useState(false)
   const [authError, setAuthError] = useState("")
+  // 左のナビゲーションの開閉。広い画面は開いて、狭い画面は閉じて始める。
+  const narrow = useNarrow()
+  const [navOpen, setNavOpen] = useState(true)
+  useEffect(() => { setNavOpen(!narrow) }, [narrow])
   // 開いているタブ。
   const [tab, setTab] = useState<TabKey>("overview")
 
@@ -114,30 +118,21 @@ export function AdminApp() {
   }
 
   return (
-    <div className="app">
-      <div className="shell">
-        <div className="shell-top">
-          <TopNavigation
-            identity={{ href: "#overview", title: "Launchs 管理" }}
-            utilities={[
-              { type: "button", text: "サービスへ", href: "/" },
-              {
-                type: "menu-dropdown",
-                text: user.userName,
-                ariaLabel: "ユーザーメニュー",
-                iconName: "user-profile",
-                items: [{ id: "logout", text: "ログアウト" }],
-                onItemClick: () => void handleLogout(),
-              },
-            ]}
-            i18nStrings={topNavigationStrings}
-          />
-        </div>
-        <div className="workarea admin-work">
-          {/* 画面は URL のハッシュで切り替わるので、リンクの動きは、そのまま使う。 */}
-          <nav className="sidenav">
-            <SideNavigation header={{ text: "管理", href: "#overview" }} activeHref={`#${tab}`} items={TABS.map((item) => ({ type: "link" as const, text: item.label, href: `#${item.key}` }))} />
-          </nav>
+    <AppFrame
+      brand="Launchs 管理"
+      onBrand={() => { window.location.hash = "overview" }}
+      end={(
+        <>
+          <Button color="inherit" href="/" sx={{ color: "var(--ui-text-mut)" }}>サービスへ</Button>
+          <AccountMenu userName={user.userName} items={[{ label: "ログアウト", onClick: () => void handleLogout() }]} />
+        </>
+      )}
+      sections={[{ items: TABS.map((item) => ({ key: item.key, label: item.label, icon: null })) }]}
+      activeKey={tab}
+      onNavigate={(key) => { window.location.hash = key; if (narrow) setNavOpen(false) }}
+      navOpen={navOpen}
+      onToggleNav={() => setNavOpen((current) => !current)}
+    >
           <div className="page">
             {tab === "overview" && <AdminOverview refreshInterval={REFRESH_INTERVAL} />}
             {tab === "users" && <AdminUsers refreshInterval={REFRESH_INTERVAL} currentUserId={user.userId} />}
@@ -149,8 +144,6 @@ export function AdminApp() {
             {tab === "settings" && <AdminSettings refreshInterval={REFRESH_INTERVAL} />}
             {tab === "logins" && <AdminLoginEvents refreshInterval={REFRESH_INTERVAL} />}
           </div>
-        </div>
-      </div>
-    </div>
+    </AppFrame>
   )
 }

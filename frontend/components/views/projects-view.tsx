@@ -2,12 +2,20 @@
 
 import { useState } from "react"
 import useSWR from "swr"
-import Box from "@cloudscape-design/components/box"
-import Button from "@cloudscape-design/components/button"
-import Header from "@cloudscape-design/components/header"
-import Link from "@cloudscape-design/components/link"
-import Table from "@cloudscape-design/components/table"
-import TextFilter from "@cloudscape-design/components/text-filter"
+import Button from "@mui/material/Button"
+import InputAdornment from "@mui/material/InputAdornment"
+import Link from "@mui/material/Link"
+import Paper from "@mui/material/Paper"
+import Table from "@mui/material/Table"
+import TableBody from "@mui/material/TableBody"
+import TableCell from "@mui/material/TableCell"
+import TableContainer from "@mui/material/TableContainer"
+import TableHead from "@mui/material/TableHead"
+import TableRow from "@mui/material/TableRow"
+import TextField from "@mui/material/TextField"
+import Typography from "@mui/material/Typography"
+import AddIcon from "@mui/icons-material/Add"
+import SearchIcon from "@mui/icons-material/Search"
 import { api, authenticatedFetcher } from "@/lib/api"
 import type { ProjectViewProps } from "@/lib/nav"
 import { validateProjectName } from "@/lib/project-name"
@@ -101,30 +109,41 @@ export function ProjectsView({ projects, refreshInterval, onRefresh, nav }: Proj
   return (
     <>
       <div className="ws">
-        {/* AWS のコンソールの一覧と同じ、見出し・絞り込み・表の並び。 */}
-        <Table
-          variant="container"
-          trackBy="projectId"
-          items={rows}
-          columnDefinitions={[
-            // 名前(押すと開く)。削除中は開けないので、文字だけにする。
-            { id: "name", header: "名前", isRowHeader: true, cell: (project) => project.status === "deleting" ? project.name : <Link href="#canvas" ariaLabel={`${project.name} を開く`} onFollow={(event) => { event.preventDefault(); nav.openProject(project) }}>{project.name}</Link> },
-            { id: "status", header: "状態", cell: (project) => <Badge status={project.status} /> },
-            { id: "deploys", header: "デプロイ", cell: (project) => <ResourceCount project={project} kind="deploys" refreshInterval={refreshInterval} /> },
-            { id: "volumes", header: "ボリューム", cell: (project) => <ResourceCount project={project} kind="volumes" refreshInterval={refreshInterval} /> },
-            { id: "id", header: "ID", cell: (project) => <span className="mono" style={{ whiteSpace: "nowrap" }}>{project.projectId.slice(0, 22)}</span> },
-            // 削除中は変えられない。削除に失敗したものは、削除をやり直せる。
-            { id: "actions", header: "操作", cell: (project) => (
-              <div style={{ display: "flex", gap: 12, whiteSpace: "nowrap" }}>
-                <Button variant="inline-link" disabled={project.status !== "active"} onClick={() => { setTarget(project); setName(project.name); setError(""); setModal("rename") }}>名前変更</Button>
-                <Button variant="inline-link" disabled={project.status === "deleting"} onClick={() => { setTarget(project); setModal("delete") }}>削除</Button>
-              </div>
-            ) },
-          ]}
-          header={<Header counter={`(${projects.length})`} actions={<Button variant="primary" onClick={openCreate}>プロジェクトを作成</Button>}>プロジェクト</Header>}
-          filter={<TextFilter filteringText={search} filteringPlaceholder="プロジェクトを探す" filteringAriaLabel="検索" onChange={({ detail }) => setSearch(detail.filteringText)} />}
-          empty={<Box textAlign="center" color="inherit">{projects.length === 0 ? "プロジェクトがありません。「プロジェクトを作成」から、最初のプロジェクトを作成してください。" : "一致するプロジェクトがありません。"}</Box>}
-        />
+        {/* Google Cloud のコンソールの一覧と同じ、見出し・絞り込み・表の並び。 */}
+        <Paper variant="outlined" sx={{ borderRadius: "8px", overflow: "hidden" }}>
+          <div className="row" style={{ padding: "16px 20px", gap: 12 }}>
+            <Typography variant="h6" component="h1" sx={{ fontWeight: 400, flex: "1 1 auto" }}>プロジェクト <span className="mut">({projects.length})</span></Typography>
+            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>プロジェクトを作成</Button>
+          </div>
+          <div style={{ padding: "0 20px 12px" }}>
+            <TextField size="small" fullWidth value={search} onChange={(event) => setSearch(event.target.value)} placeholder="プロジェクトを探す" slotProps={{ htmlInput: { "aria-label": "検索" }, input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
+          </div>
+          <TableContainer>
+            <Table size="small" aria-label="プロジェクトの一覧">
+              <TableHead>
+                <TableRow><TableCell>名前</TableCell><TableCell>状態</TableCell><TableCell>デプロイ</TableCell><TableCell>ボリューム</TableCell><TableCell>ID</TableCell><TableCell>操作</TableCell></TableRow>
+              </TableHead>
+              <TableBody>
+                {rows.map((project) => (
+                  <TableRow key={project.projectId} hover>
+                    {/* 名前(押すと開く)。削除中は開けないので、文字だけにする。 */}
+                    <TableCell>{project.status === "deleting" ? project.name : <Link component="button" type="button" underline="hover" aria-label={`${project.name} を開く`} onClick={() => nav.openProject(project)} sx={{ fontSize: 14 }}>{project.name}</Link>}</TableCell>
+                    <TableCell><Badge status={project.status} /></TableCell>
+                    <TableCell><ResourceCount project={project} kind="deploys" refreshInterval={refreshInterval} /></TableCell>
+                    <TableCell><ResourceCount project={project} kind="volumes" refreshInterval={refreshInterval} /></TableCell>
+                    <TableCell><span className="mono" style={{ whiteSpace: "nowrap" }}>{project.projectId.slice(0, 22)}</span></TableCell>
+                    {/* 削除中は変えられない。削除に失敗したものは、削除をやり直せる。 */}
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>
+                      <Button size="small" disabled={project.status !== "active"} onClick={() => { setTarget(project); setName(project.name); setError(""); setModal("rename") }}>名前変更</Button>
+                      <Button size="small" color="error" disabled={project.status === "deleting"} onClick={() => { setTarget(project); setModal("delete") }}>削除</Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {rows.length === 0 && <TableRow><TableCell colSpan={6} align="center" sx={{ color: "text.secondary", py: 4 }}>{projects.length === 0 ? "プロジェクトがありません。「プロジェクトを作成」から、最初のプロジェクトを作成してください。" : "一致するプロジェクトがありません。"}</TableCell></TableRow>}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Paper>
       </div>
       {/* 全てのプロジェクトのタスク(作成・削除を含む。削除したプロジェクトのものも)。 */}
       <div className="ws" style={{ marginTop: 28 }}>

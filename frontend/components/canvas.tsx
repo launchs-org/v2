@@ -139,7 +139,7 @@ export function Canvas({ model, selection, onSelect, onBackgroundClick, highligh
       onNodeClick={(_event, node) => { const data = node.data as NodeData; if (data.kind === "internet") return; onSelect(data.kind === "deploy" ? { kind: "deploy", id: data.id } : data.kind === "service" ? { kind: "deploy", id: data.deployId ?? "", tab: "service" } : data.kind === "ingress" ? { kind: "ingress", id: data.id } : { kind: "volume", id: data.id }) }}
       onPaneClick={onBackgroundClick}
     >
-      <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--cs-line)" />
+      <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--ui-line)" />
       <Controls showInteractive={false} position="bottom-left" style={{ marginLeft: 16, marginBottom: 16 }} />
     </ReactFlow>
   )
