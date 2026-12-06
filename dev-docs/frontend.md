@@ -14,11 +14,12 @@ Next.js + React + TypeScript。画面は v0 で作ったものを土台にして
 - ログインとサインアップは、人間であることの確認(Turnstile)に対応(`GET /auth/config` のサイトキー)。
 - 画面は、開いている間、5 秒ごとに自動で更新する(右上の一時停止と更新のボタン)。
 
-## 見た目(Railway 風。暗いテーマ)
-- 暗い紫がかった下地に、紫のアクセント。部品は MUI(`@mui/material`。MIT)の暗いテーマ(`lib/mui-theme.ts`)。外枠(`components/app-frame.tsx`)は、上のバー(ロゴ、「ユーザー名 / プロジェクト名 ▾」、反映待ち、自動更新、ドキュメント、ユーザーメニュー)と、その下の**タブ**(`Tabs`。プロジェクトの中は、構成図・ConfigMap・タグ・メトリクス・タスク・イベント・ログ・設定。外は、プロジェクト・クォータ・アカウント設定)。左のメニューは無い。ログイン、プロジェクト一覧(`Table`)、クォータ(`LinearProgress`)、状態の表示(`components/ui-kit.tsx` の `Badge`)も MUI。アイコンは `@mui/icons-material`。
-- そのほかの画面は、自前の部品のまま、色と角丸だけを合わせる。色は `lib/theme.ts`(`--ui-*` の変数。`html` に置く)と `lib/mui-theme.ts`。`app/globals.css` は `--ui-*` だけを参照する。構成図のカードと、Monaco(`vs-dark`)も暗くしてある。
+## 見た目(Google Cloud のコンソール風)
+- Google の Material Design を、MUI(`@mui/material`。MIT)で使う。外枠(`components/app-frame.tsx` の `AppBar`、`List`、ユーザーメニュー)、ログイン、プロジェクト一覧(`Table`)、クォータ(`LinearProgress`)、状態の表示(`components/ui-kit.tsx` の `Badge`)は MUI の部品。アイコンは `@mui/icons-material`。
+- そのほかの画面は、自前の部品のまま、色と角丸だけを合わせる。色は `lib/theme.ts`(`--ui-*` の変数。`html` に置く)と `lib/mui-theme.ts`(MUI のテーマ)。`app/globals.css` は `--ui-*` だけを参照する。
 - Next.js では `@mui/material-nextjs/v16-appRouter` の `AppRouterCacheProvider`(`app/layout.tsx`)と、`ThemeProvider`(`components/providers.tsx`)が必要。`.app button` のような要素名のセレクターは、MUI の部品の色を上書きするので、`:where(.app)` にして強さを 0 にしている。
-- Railway のロゴや名前は使わない。ほかの版は、ブランチに残してある(Google Cloud 風 `feature/gcp-style-ui`、AWS 風 `feature/aws-style-ui`、GitHub 風 `feature/github-style-ui`)。
+- 画面の移動は左のメニュー(狭い画面では、上のバーの「≡」で重ねて出す)。プロジェクトの選択は、上のバーの名前の右。
+- ライトテーマだけ。Google のロゴや名前は使わない。AWS 風の版は `feature/aws-style-ui`、GitHub 風の版は `feature/github-style-ui` に残してある。
 
 ## ConfigMap の画面(dev-docs/configmap.md の段階 3)
 - 左のメニューの「ConfigMap」(`components/views/configmaps-view.tsx`): 一覧と編集。ファイルは、アップロード(複数、ドラッグアンドドロップ。UTF-8 で NUL を含まなければテキスト、それ以外はバイナリ=base64)か、「+ 書いて追加」で足す。テキストは、その場で編集でき、バイナリは、差し替えとダウンロードだけ。保存すると、新しい版ができる(同じ中身なら増えない)。版の一覧から、古い版を読み取り専用で見て、「この版の内容で、下書きを置き換える」で戻せる。使っているデプロイの一覧が出て、使用中は削除できない。

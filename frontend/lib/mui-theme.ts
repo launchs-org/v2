@@ -3,32 +3,31 @@
 import { createTheme } from "@mui/material/styles"
 
 /**
- * MUI の部品の見た目。Railway のダッシュボードに合わせる(暗い下地、紫の主ボタン、角丸 6px、文字は大文字にしない)。
- * 色の値は lib/theme.ts と同じ。
+ * MUI(Material Design)の部品の見た目。Google Cloud のコンソールに合わせる
+ * (青い主ボタン、角丸 4px、文字は大文字にしない、線は薄い灰色)。色の値は lib/theme.ts と同じ。
  */
 export const muiTheme = createTheme({
   palette: {
-    mode: "dark",
-    primary: { main: "#853bce", light: "#b18cff", dark: "#9a55e0" },
-    error: { main: "#ff6b7a" },
-    warning: { main: "#f5a623" },
-    success: { main: "#3ddc97" },
-    text: { primary: "#f4f3f8", secondary: "#9d9bb4" },
-    divider: "#2d2a42",
-    background: { default: "#13111c", paper: "#1a1826" },
+    primary: { main: "#1a73e8", dark: "#185abc" },
+    error: { main: "#d93025" },
+    warning: { main: "#e37400" },
+    success: { main: "#188038" },
+    text: { primary: "#202124", secondary: "#5f6368" },
+    divider: "#dadce0",
+    background: { default: "#ffffff", paper: "#ffffff" },
   },
-  shape: { borderRadius: 6 },
+  shape: { borderRadius: 4 },
   typography: {
-    fontFamily: 'Inter, "Noto Sans JP", system-ui, sans-serif',
+    fontFamily: 'Roboto, "Noto Sans JP", Arial, sans-serif',
     fontSize: 14,
-    button: { textTransform: "none", fontWeight: 500 },
+    button: { textTransform: "none", fontWeight: 500, letterSpacing: 0.25 },
   },
   components: {
-    // ボタン: 影なし。
-    MuiButton: { defaultProps: { disableElevation: true }, styleOverrides: { root: { minHeight: 34 } } },
-    // 紙(カード): 影ではなく、薄い線で区切る(MUI の暗いテーマの、白っぽい重ね塗りは消す)。
-    MuiPaper: { defaultProps: { elevation: 0 }, styleOverrides: { root: { backgroundImage: "none" } } },
+    // ボタン: 影なし、高さ 36px。
+    MuiButton: { defaultProps: { disableElevation: true }, styleOverrides: { root: { minHeight: 36 } } },
+    // 紙(カード): 影ではなく、薄い線で区切る。
+    MuiPaper: { defaultProps: { elevation: 0 } },
     MuiAppBar: { defaultProps: { elevation: 0, color: "inherit" } },
-    MuiTableCell: { styleOverrides: { head: { fontWeight: 500, color: "#9d9bb4", whiteSpace: "nowrap" } } },
+    MuiTableCell: { styleOverrides: { head: { fontWeight: 500, color: "#5f6368", whiteSpace: "nowrap" } } },
   },
 })

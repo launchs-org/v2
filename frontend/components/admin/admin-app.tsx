@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import Button from "@mui/material/Button"
 import { AccountMenu, AppFrame } from "@/components/app-frame"
+import { useNarrow } from "@/lib/use-narrow"
 import { AdminAccessLogs } from "@/components/admin/admin-access-logs"
 import { AdminDeploys } from "@/components/admin/admin-deploys"
 import { AdminQuota } from "@/components/admin/admin-quota"
@@ -45,6 +46,10 @@ export function AdminApp() {
   const [authReady, setAuthReady] = useState(false)
   const [authenticating, setAuthenticating] = useState(false)
   const [authError, setAuthError] = useState("")
+  // 左のナビゲーションの開閉。広い画面は開いて、狭い画面は閉じて始める。
+  const narrow = useNarrow()
+  const [navOpen, setNavOpen] = useState(true)
+  useEffect(() => { setNavOpen(!narrow) }, [narrow])
   // 開いているタブ。
   const [tab, setTab] = useState<TabKey>("overview")
 
@@ -122,9 +127,11 @@ export function AdminApp() {
           <AccountMenu userName={user.userName} items={[{ label: "ログアウト", onClick: () => void handleLogout() }]} />
         </>
       )}
-      sections={[{ items: TABS.map((item) => ({ key: item.key, label: item.label })) }]}
+      sections={[{ items: TABS.map((item) => ({ key: item.key, label: item.label, icon: null })) }]}
       activeKey={tab}
-      onNavigate={(key) => { window.location.hash = key }}
+      onNavigate={(key) => { window.location.hash = key; if (narrow) setNavOpen(false) }}
+      navOpen={navOpen}
+      onToggleNav={() => setNavOpen((current) => !current)}
     >
           <div className="page">
             {tab === "overview" && <AdminOverview refreshInterval={REFRESH_INTERVAL} />}
