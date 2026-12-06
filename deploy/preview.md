@@ -1,6 +1,6 @@
 # プルリクエストを、検証環境で試す
 
-1. プルリクエストに `preview` ラベルを付ける。Actions の `preview` が、`pr-<番号>-<SHA>` のイメージを作る。
+1. プルリクエストに `preview` ラベルを付ける。Actions の `preview` が、`pr-<番号>-<SHA>` のイメージを作る(材料が変わっていないサービスは、前のイメージにタグを付けるだけ)。
 2. クラスターに届く端末(`kubectl`、`gh`、`docker` が使える)で、`bash deploy/preview.sh on <番号>`。
 3. 確かめ終わったら、`bash deploy/preview.sh off`。
 

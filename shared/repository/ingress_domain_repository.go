@@ -200,3 +200,24 @@ func (ingressRepository *IngressRepository) VerifiedDomainHosts(requestContext c
 	}
 	return hostnames, nil
 }
+
+// HostnameTaken は、ホスト名が、どれかの ingress で使われているかを返す。
+//
+// 引数:
+//   - requestContext: キャンセルや期限を伝える context。
+//   - hostname: 確かめるホスト名。
+//
+// 戻り値:
+//   - 使われていれば true。
+func (ingressDomainRepository *IngressDomainRepository) HostnameTaken(requestContext context.Context, hostname string) (bool, error) {
+	// 値が空だと、意図しない行が対象になるので、先に拒否する。
+	if hasEmpty(hostname) {
+		return false, newEmptyConditionError()
+	}
+	// 追加したホスト名を数える。
+	var count int64
+	if countError := ingressDomainRepository.database.WithContext(requestContext).Model(&model.IngressDomain{}).Where("hostname = ?", hostname).Count(&count).Error; countError != nil {
+		return false, apperror.Wrap(apperror.KindInternal, "ホスト名を確認できませんでした", countError)
+	}
+	return count > 0, nil
+}

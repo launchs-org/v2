@@ -58,7 +58,7 @@ func TestGitHubConnectAndDisconnect(testingContext *testing.T) {
 			io.WriteString(writer, `{"access_token":"gho_secret"}`)
 		case "/user":
 			io.WriteString(writer, `{"login":"someone"}`)
-		case "/applications/client/token":
+		case "/applications/client/grant":
 			revoked = true
 			writer.WriteHeader(http.StatusNoContent)
 		default:

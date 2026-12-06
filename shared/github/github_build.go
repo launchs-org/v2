@@ -49,7 +49,12 @@ func (client *Client) Runs(requestContext context.Context, token string, reposit
 	var result struct {
 		Runs []Run `json:"workflow_runs"`
 	}
-	callError := client.call(requestContext, http.MethodGet, "/repos/"+repository.FullName+"/actions/workflows/launchs.yml/runs?per_page=5", token, nil, &result)
+	endpoint := "/repos/" + repository.FullName + "/actions/workflows/launchs.yml/runs?per_page=5"
+	// ブランチの指定があれば、そのブランチの実行だけを見る。
+	if repository.Branch != "" {
+		endpoint += "&branch=" + url.QueryEscape(repository.Branch)
+	}
+	callError := client.call(requestContext, http.MethodGet, endpoint, token, nil, &result)
 	// 結果を返す。
 	return result.Runs, callError
 }

@@ -27,11 +27,12 @@ func (client *Client) Login(requestContext context.Context, token string) (strin
 	return account.Login, callError
 }
 
-// Revoke は、access token を、GitHub の側で無効にする。
+// Revoke は、利用者がこの OAuth App に与えた許可を、GitHub の側で取り消す(この許可の token は、全て無効になる)。
+// token だけを無効にすると許可が残り、つなぎ直すときに、許可の画面(organization の選択)が出ない。
 //
 // 引数:
 //   - requestContext: 中断に使う。
-//   - token: 無効にする access token。
+//   - token: 取り消す許可の access token。
 //
 // 戻り値:
 //   - 無効にできなければエラー。
@@ -42,7 +43,7 @@ func (client *Client) Revoke(requestContext context.Context, token string) error
 		return encodeError
 	}
 	// リクエストを作る。
-	request, requestError := http.NewRequestWithContext(requestContext, http.MethodDelete, client.config.APIBaseURL+"/applications/"+url.PathEscape(client.config.ClientID)+"/token", bytes.NewReader(encoded))
+	request, requestError := http.NewRequestWithContext(requestContext, http.MethodDelete, client.config.APIBaseURL+"/applications/"+url.PathEscape(client.config.ClientID)+"/grant", bytes.NewReader(encoded))
 	if requestError != nil {
 		return requestError
 	}
