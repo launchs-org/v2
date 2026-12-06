@@ -50,7 +50,7 @@ crumb: "使い方"
       -d "{\"tag\":\"${{ github.sha }}\"}"
 ```
 
-GitHub Actions なら、YAML を画面が作ります([GitHub との連携](github.md))。
+GitHub の public リポジトリなら、CI を自分で書かなくても、[リポジトリを選ぶだけ](github.md)で、push のたびに入れ替わります。
 
 ## 安心のしくみ
 

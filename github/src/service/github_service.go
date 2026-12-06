@@ -40,21 +40,11 @@ type GitHubStatus struct {
 	Connected bool
 	// Login は、GitHub のアカウント名。
 	Login string
+	// PermissionsURL は、organization の許可を与える GitHub の画面。
+	PermissionsURL string
 }
 
-// GitHubBuild は、リポジトリのビルドの状況。
-type GitHubBuild struct {
-	// Image は、公開先のイメージ名(タグを除く)。
-	Image string
-	// Runs は、直近の実行(新しい順)。
-	Runs []github.Run
-	// Steps は、最新の実行の工程。
-	Steps []github.Step
-	// Pullable は、最新の実行が成功し、認証なしで取得できるか。
-	Pullable bool
-}
-
-// GitHubService は、GitHub の接続と、ビルドの workflow の差し込みを行う。
+// GitHubService は、GitHub の接続と、リポジトリの読み取りを行う。
 type GitHubService struct {
 	// store は、接続の保存先。
 	store GitHubStore
@@ -135,7 +125,7 @@ func (githubService *GitHubService) Status(requestContext context.Context, userI
 		return GitHubStatus{}, findError
 	}
 	// つないでいる。
-	return GitHubStatus{Available: true, Connected: true, Login: connection.Login}, nil
+	return GitHubStatus{Available: true, Connected: true, Login: connection.Login, PermissionsURL: githubService.client.PermissionsURL()}, nil
 }
 
 // Authorize は、許可の画面の URL と、ブラウザに持たせる照合の値を作る。
@@ -274,6 +264,8 @@ func githubError(cause error) error {
 	switch {
 	case errors.Is(cause, github.ErrNotFound):
 		return apperror.Wrap(apperror.KindNotFound, "対象のリポジトリがありません", cause)
+	case errors.Is(cause, github.ErrForbidden):
+		return apperror.Wrap(apperror.KindConflict, "GitHub が許可しませんでした。organization のリポジトリは、GitHub で organization に許可を与えてください(branch の保護で、直接のコミットが禁止されている場合もあります)", cause)
 	case errors.Is(cause, github.ErrUnauthorized):
 		return apperror.Wrap(apperror.KindConflict, "GitHub の許可が無効です。接続を解除して、つなぎ直してください", cause)
 	case errors.Is(cause, github.ErrNotManaged):
@@ -284,7 +276,7 @@ func githubError(cause error) error {
 	return apperror.Wrap(apperror.KindUnavailable, "GitHub の操作に失敗しました", cause)
 }
 
-// Repositories は、利用者の public リポジトリを返す。
+// Repositories は、利用者と organization の、書き込める public リポジトリを返す。
 //
 // 引数:
 //   - requestContext: キャンセルや期限を伝える context。
@@ -303,7 +295,7 @@ func (githubService *GitHubService) Repositories(requestContext context.Context,
 	if listError != nil {
 		return nil, githubError(listError)
 	}
-	return slices.DeleteFunc(repositories, func(item github.Repository) bool { return item.Private }), nil
+	return slices.DeleteFunc(repositories, func(item github.Repository) bool { return item.Private || !item.Writable() }), nil
 }
 
 // repository は、利用者の public リポジトリの一覧にあるものだけを返す(画面の値は信用しない)。
@@ -333,99 +325,91 @@ func (githubService *GitHubService) repository(requestContext context.Context, u
 	return token, repositories[index], nil
 }
 
+// maxExposedLookups は、EXPOSE を調べる Dockerfile の数の上限。
+const maxExposedLookups = 10
+
+// SourceView は、画面で選ぶための構成と、公開先、ポートの推測。
+type SourceView struct {
+	// Source は、フォルダーと Dockerfile。
+	Source github.Source
+	// Image は、公開先のイメージ名(タグを除く)。
+	Image string
+	// Ports は、Dockerfile のパスごとの、EXPOSE のポート(分かるものだけ)。
+	Ports map[string]int
+	// Branch は、中身を読んだブランチ。
+	Branch string
+	// DefaultBranch は、既定のブランチ。
+	DefaultBranch string
+	// Branches は、選べるブランチ。
+	Branches []string
+}
+
 // Source は、リポジトリの構成を返す。
 //
 // 引数:
 //   - requestContext: キャンセルや期限を伝える context。
 //   - userID: ユーザー ID。
 //   - fullName: 「所有者/名前」。
+//   - branch: 読むブランチ。空なら既定のブランチ。
 //
 // 戻り値:
-//   - 構成、公開先のイメージ名、エラー。
-func (githubService *GitHubService) Source(requestContext context.Context, userID string, fullName string) (github.Source, string, error) {
+//   - 構成。
+func (githubService *GitHubService) Source(requestContext context.Context, userID string, fullName string, branch string) (SourceView, error) {
 	// 対象を確かめる。
 	token, repository, findError := githubService.repository(requestContext, userID, fullName)
 	if findError != nil {
-		return github.Source{}, "", findError
+		return SourceView{}, findError
 	}
+	// 選べるブランチを取得する。
+	branches, branchesError := githubService.client.Branches(requestContext, token, repository)
+	if branchesError != nil {
+		return SourceView{}, githubError(branchesError)
+	}
+	// 指定のブランチを対象にする(一覧に無いものは、読まない)。
+	if branch != "" && !slices.Contains(branches, branch) {
+		return SourceView{}, apperror.New(apperror.KindNotFound, "対象のブランチがありません(読み直してください)")
+	}
+	repository.Branch = branch
 	// 構成を取得する。
 	entries, _, treeError := githubService.client.Tree(requestContext, token, repository)
 	if treeError != nil {
-		return github.Source{}, "", githubError(treeError)
+		return SourceView{}, githubError(treeError)
 	}
-	return github.AnalyzeSource(entries), repository.ImageName(), nil
+	view := SourceView{Source: github.AnalyzeSource(entries), Image: repository.ImageName(), Ports: map[string]int{}, Branch: repository.TargetBranch(), DefaultBranch: repository.DefaultBranch, Branches: branches}
+	// ポートは、推測の手がかりなので、読めなくても、失敗にしない。
+	for index, dockerfile := range view.Source.Dockerfiles {
+		if index >= maxExposedLookups {
+			break
+		}
+		content, contentError := githubService.client.FileContent(requestContext, token, repository, dockerfile)
+		if contentError != nil {
+			continue
+		}
+		if port := github.ExposedPort(content); port > 0 {
+			view.Ports[dockerfile] = port
+		}
+	}
+	return view, nil
 }
 
-// Publish は、選ばれた方法の workflow を、リポジトリにコミットする。
+// Token は、ユーザーの access token を返す(runner が、利用者の代わりにビルドの状況を読むため)。
 //
 // 引数:
 //   - requestContext: キャンセルや期限を伝える context。
 //   - userID: ユーザー ID。
-//   - fullName: 「所有者/名前」。
-//   - choice: ビルドの方法。
 //
 // 戻り値:
-//   - コミットの SHA。
-//
-// 副作用: 利用者のリポジトリに、コミットが 1 つ増える。
-func (githubService *GitHubService) Publish(requestContext context.Context, userID string, fullName string, choice github.BuildChoice) (string, error) {
-	// 対象を確かめる。
-	token, repository, findError := githubService.repository(requestContext, userID, fullName)
-	if findError != nil {
-		return "", findError
-	}
-	// 実際の構成を取得する。
-	entries, _, treeError := githubService.client.Tree(requestContext, token, repository)
-	if treeError != nil {
-		return "", githubError(treeError)
-	}
-	// workflow を作る。
-	content, renderError := github.RenderWorkflow(repository, entries, choice)
-	if renderError != nil {
-		return "", githubError(renderError)
-	}
-	// コミットする。
-	commit, putError := githubService.client.PutWorkflow(requestContext, token, repository, content)
-	if putError != nil {
-		return "", githubError(putError)
-	}
-	return commit, nil
+//   - token。つないでいなければ not_found。
+func (githubService *GitHubService) Token(requestContext context.Context, userID string) (string, error) {
+	// 内部の読み取りを、そのまま使う。
+	return githubService.token(requestContext, userID)
 }
 
-// Build は、ビルドの状況を返す。
-//
-// 引数:
-//   - requestContext: キャンセルや期限を伝える context。
-//   - userID: ユーザー ID。
-//   - fullName: 「所有者/名前」。
+// Client は、GitHub の API のクライアントを返す。
 //
 // 戻り値:
-//   - 状況。まだ実行が無ければ、Runs は空。
-func (githubService *GitHubService) Build(requestContext context.Context, userID string, fullName string) (GitHubBuild, error) {
-	// 対象を確かめる。
-	token, repository, findError := githubService.repository(requestContext, userID, fullName)
-	if findError != nil {
-		return GitHubBuild{}, findError
-	}
-	// 実行の一覧(workflow がまだ無いのは、失敗ではない)。
-	build := GitHubBuild{Image: repository.ImageName(), Runs: []github.Run{}, Steps: []github.Step{}}
-	runs, runsError := githubService.client.Runs(requestContext, token, repository)
-	if errors.Is(runsError, github.ErrNotFound) || (runsError == nil && len(runs) == 0) {
-		return build, nil
-	}
-	if runsError != nil {
-		return GitHubBuild{}, githubError(runsError)
-	}
-	build.Runs = runs
-	// 最新の実行の工程。
-	steps, stepsError := githubService.client.Steps(requestContext, token, repository, runs[0].ID)
-	if stepsError != nil {
-		return GitHubBuild{}, githubError(stepsError)
-	}
-	build.Steps = steps
-	// 成功していれば、取得できるかを確かめる(確かめられないときは false)。
-	if runs[0].Conclusion == "success" {
-		build.Pullable, _ = githubService.client.Pullable(requestContext, build.Image, runs[0].HeadSHA)
-	}
-	return build, nil
+//   - クライアント。
+func (githubService *GitHubService) Client() *github.Client {
+	// 接続の処理と、同じ設定のものを使う。
+	return githubService.client
 }

@@ -41,9 +41,9 @@ main に入れる → GitHub Actions が、テストを通して、イメージ�
 
 ## 3. リリースの手順(通常の更新)
 1. **更新する内容を確認する**: マージされた PR に、**マイグレーションの追加**(`migrations/…`)や、**環境変数・RBAC の変更**(`deploy/` の差分)が、あるかを見ます。ある場合は、§3.2 も読みます。
-2. **イメージが出ていることを確認する**: GitHub Actions の `release` が、成功していて、`ghcr.io/launchs-org/v2/<名前>:sha-<短い SHA>` が、10 個(backend、worker、watcher、auth、logcollector、accessstats、exporter、admin、frontend、migrate)ともあること。
+2. **イメージが出ていることを確認する**: GitHub Actions の `release` が、成功していて、`ghcr.io/launchs-org/v2/<名前>:sha-<短い SHA>` が、12 個(backend、worker、watcher、auth、logcollector、accessstats、exporter、tunnel、admin、github、frontend、migrate)ともあること。
 3. **バックアップを取る**(§5)。**マイグレーションがある更新は、必ず**取ります。
-4. **タグを取り込む**: `release` が成功すると、CI が、`deploy/kustomization.yaml` の `images` の、**8 つ全部**の `newTag` を、今回の `sha-…` に書き換えて、`main` に、`deploy: イメージのタグを sha-… に更新する` というコミットを、自動で入れます(§3.3)。**`git pull` で、このコミットを取り込みます**。手元のコピーで運用しているときは、`kustomization.yaml` の `newTag` を、同じ `sha-…` に、8 つ全部書き換えます(1 つでも古いと、アプリとマイグレーションの版が、食い違います)。
+4. **タグを取り込む**: `release` が成功すると、CI が、`deploy/kustomization.yaml` の `images` の、**全部(12 個)**の `newTag` を、今回の `sha-…` に書き換えて、`main` に、`deploy: イメージのタグを sha-… に更新する` というコミットを、自動で入れます(§3.3)。**`git pull` で、このコミットを取り込みます**。手元のコピーで運用しているときは、`kustomization.yaml` の `newTag` を、同じ `sha-…` に、全部書き換えます(1 つでも古いと、アプリとマイグレーションの版が、食い違います)。
 5. **差分を見る**:
    ```sh
    kubectl diff -k .

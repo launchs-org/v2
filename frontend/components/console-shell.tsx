@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 import useSWR from "swr"
 import { authenticatedFetcher } from "@/lib/api"
 import { usePending } from "@/lib/pending"
+import { rememberedWizard } from "@/lib/github"
 import type { DeployTab, Nav, Selection, View } from "@/lib/nav"
 import type { Project, ProjectEventListResponse, ProjectListResponse, ProjectTaskListResponse, User } from "@/lib/types"
 import { useNarrow } from "@/lib/use-narrow"
@@ -87,6 +88,15 @@ export function ConsoleShell({ user, onLogout }: ConsoleShellProps) {
     const found = data.projects.find((candidate) => candidate.projectId === last)
     if (found) { setProjectId(found.projectId); setView("canvas") }
   }, [data, projectId])
+
+  // GitHub の許可の画面から、ウィザードに戻る(許可できなかったときも、ウィザードで、やり直せる)。
+  useEffect(() => {
+    if (!data) return
+    const resume = rememberedWizard()
+    if (!resume || !new URLSearchParams(window.location.search).get("github")) return
+    window.history.replaceState(null, "", window.location.pathname)
+    if (data.projects.some((candidate) => candidate.projectId === resume)) { setProjectId(resume); setView("canvas"); setWizardOpen(true) }
+  }, [data])
 
   // 画面を移る操作(各画面に渡す)。
   const nav: Nav = {

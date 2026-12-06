@@ -12,6 +12,8 @@ type EnvImportProps = {
   onChange: (rows: [string, string][]) => void
   /** true なら、操作できない(反映中など)。 */
   disabled: boolean
+  /** 読み込んだあとの、次にすることの案内(省略すると、「保存」を促す)。 */
+  savedHint?: string
 }
 
 /**
@@ -22,7 +24,7 @@ type EnvImportProps = {
  *
  * @param props 入力の欄と、変更の通知。
  */
-export function EnvImport({ rows, onChange, disabled }: EnvImportProps) {
+export function EnvImport({ rows, onChange, disabled, savedHint = "まだ保存していません。内容を確かめて、「保存」を押してください。" }: EnvImportProps) {
   // ドラッグの最中か(枠の色を変える)。
   const [dragging, setDragging] = useState(false)
   // 貼り付けの欄を開いているか、その文章。
@@ -54,7 +56,7 @@ export function EnvImport({ rows, onChange, disabled }: EnvImportProps) {
     const parts = [`${merged.added} 件を追加`, `${merged.updated} 件を上書き`]
     if (merged.unchanged > 0) parts.push(`${merged.unchanged} 件は同じ値`)
     if (parsed.duplicates > 0) parts.push(`同じキーが重なっていた ${parsed.duplicates} 件は、後のものを使用`)
-    setNotice({ tone: "ok", message: `${sourceName}: ${parts.join("、")}しました。まだ保存していません。内容を確かめて、「保存」を押してください。`, problems: parsed.problems })
+    setNotice({ tone: "ok", message: `${sourceName}: ${parts.join("、")}しました。${savedHint}`, problems: parsed.problems })
   }
 
   /**

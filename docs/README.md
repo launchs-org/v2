@@ -46,7 +46,8 @@ home: true
 | [テンプレートで一括作成](templates.md) | WordPress などを、必要な項目を入れるだけで作る |
 | [様子を見る(ログ・イベント・タスク)](monitoring.md) | 動かない、遅い、失敗したときに、どこを見るか |
 | [アクセスログを外に残す](log-export.md) | 24 時間で消えるアクセスログを、Google Drive や webhook に書き出す |
-| [GitHub との連携](github.md) | push するだけで、イメージを作って、自動で入れ替える |
+| [GitHub から公開するときの「なんで?」](github-why.md) | ウィザードで聞かれることと、その理由 |
+| [GitHub との連携](github.md) | リポジトリを選ぶだけで公開し、push で自動で入れ替える |
 | [CI/CD をする方法](cicd.md) | テスト・ビルド・入れ替えまでを、自動にする |
 | [アカウントと上限](account.md) | ログインのきまりと、作れる数の上限(クォータ) |
 | [API と自動デプロイ](api.md) | API の一覧と、webhook による自動デプロイ |

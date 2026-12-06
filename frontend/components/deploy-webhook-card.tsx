@@ -7,10 +7,9 @@ import { shortDateTime } from "@/lib/format-date"
 import type { ApiTokenCreateResponse, ApiTokenListResponse } from "@/lib/types"
 import { CopyButton, TokenRevealModal, tokenState } from "@/components/api-token-section"
 import { Modal } from "@/components/ui-kit"
-import { GithubActionsGuide } from "@/components/github-actions-guide"
 
 /**
- * deploy の「自動デプロイ(webhook)」の欄。トークンは、あとから、もう一度見られる。GitHub Actions の workflow も作れる。CI やレジストリが webhook を呼ぶと、イメージを更新して反映する。
+ * deploy の「自動デプロイ(webhook)」の欄。トークンは、あとから、もう一度見られる。CI やレジストリが webhook を呼ぶと、イメージを更新して反映する。
  * この deploy のイメージの更新だけを許すトークン(deploy:image)を、発行・失効する。
  *
  * @param props.deployId 対象の deploy の ID。
@@ -21,7 +20,6 @@ export function DeployWebhookCard({ deployId }: { deployId: string }) {
   const [issued, setIssued] = useState<string | null>(null)
   const [revokingId, setRevokingId] = useState<string | null>(null)
   const [message, setMessage] = useState("")
-  const [showWorkflow, setShowWorkflow] = useState(false)
   // この deploy 用の、有効なトークン。
   const mine = (data?.tokens ?? []).filter((token) => token.scope.length === 1 && token.scope[0] === "deploy:image" && token.deploys.includes(deployId) && tokenState(token) === "active")
   const url = typeof window === "undefined" ? "" : `${window.location.origin}/hooks/deploy`
@@ -70,7 +68,7 @@ export function DeployWebhookCard({ deployId }: { deployId: string }) {
 
   return (
     <div className="card pad col" style={{ gap: 12 }}>
-      <div className="row"><h2 className="h2 grow">自動デプロイ(webhook)</h2><button className="btn sm" type="button" onClick={() => setShowWorkflow(true)}>GitHub Actions で自動デプロイ</button><button className="btn sm primary" type="button" disabled={busy} onClick={() => void create()}>トークンを発行</button></div>
+      <div className="row"><h2 className="h2 grow">自動デプロイ(webhook)</h2><button className="btn sm primary" type="button" disabled={busy} onClick={() => void create()}>トークンを発行</button></div>
       <div className="mut" style={{ fontSize: 13 }}>CI やレジストリから webhook を呼ぶと、イメージを更新して反映します。トークンは、この deploy のイメージの更新だけができます。</div>
       <div className="col" style={{ gap: 6 }}>
         <div className="row"><b style={{ fontSize: 13 }}>呼び出し方</b><span className="grow" /><CopyButton text={example("<トークン>")} /></div>
@@ -94,7 +92,6 @@ export function DeployWebhookCard({ deployId }: { deployId: string }) {
       )}
       {message && <div className="err" role="alert">{message}</div>}
       {issued && <TokenRevealModal token={issued} example={example(issued)} reusable onClose={() => setIssued(null)} />}
-      {showWorkflow && <GithubActionsGuide deployId={deployId} onClose={() => setShowWorkflow(false)} />}
       {revokingId && (
         <Modal title="この webhook のトークンを失効させますか?" description="このトークンは、すぐに使えなくなります。呼び出し側(CI など)の設定も、新しいトークンに直す必要があります。" onClose={() => setRevokingId(null)}
           footer={<><button className="btn" type="button" onClick={() => setRevokingId(null)}>キャンセル</button><button className="btn danger" type="button" disabled={busy} onClick={() => void revoke()}>失効させる</button></>}><span /></Modal>
