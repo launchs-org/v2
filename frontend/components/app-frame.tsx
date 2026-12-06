@@ -51,7 +51,7 @@ export function AppFrame({ brand, onBrand, start, end, sections, activeKey, onNa
       <div className="shell">
         <div className="shell-top">
           <AppBar position="static" sx={{ bgcolor: "var(--ui-bg)", color: "var(--ui-text)", backgroundImage: "none" }}>
-            <Toolbar sx={{ minHeight: 56, gap: 1, px: { xs: 1.5, sm: 2.5 } }}>
+            <Toolbar sx={{ minHeight: { xs: 48, sm: 48 }, gap: 1, px: { xs: 1.5, sm: 2.5 } }}>
               {/* 印(紫の四角)と名前。 */}
               <button type="button" onClick={onBrand} aria-label={`${brand} の最初の画面へ`} style={{ display: "inline-flex", alignItems: "center", gap: 10, background: "none", border: 0, cursor: "pointer", font: "600 16px/1 var(--ui-font)", color: "var(--ui-text)", padding: "8px 4px" }}>
                 <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 6, background: "#1c1d24", display: "inline-block" }} />
@@ -62,9 +62,9 @@ export function AppFrame({ brand, onBrand, start, end, sections, activeKey, onNa
               {end}
             </Toolbar>
             {/* 画面の切り替え(Railway のプロジェクトの、Architecture / Observability / Logs / Settings と同じ位置)。 */}
-            <Tabs value={value} onChange={(_event, next) => onNavigate(String(next))} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile aria-label="画面" sx={{ minHeight: 44, px: { xs: 0.5, sm: 1.5 }, borderBottom: "1px solid var(--ui-line)", "& .MuiTabs-indicator": { height: 2, bgcolor: "var(--ui-accent)" } }}>
+            <Tabs value={value} onChange={(_event, next) => onNavigate(String(next))} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile aria-label="画面" sx={{ minHeight: 38, px: { xs: 0.5, sm: 1.5 }, borderBottom: "1px solid var(--ui-line)", "& .MuiTabs-indicator": { height: 2, bgcolor: "var(--ui-accent)" } }}>
               {entries.map((entry) => (
-                <Tab key={entry.key} value={entry.key} disableRipple sx={{ minHeight: 44, minWidth: 0, px: 1.75, color: "var(--ui-text-mut)", fontSize: 14, "&.Mui-selected": { color: "var(--ui-text)" } }} label={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>{entry.icon}{entry.label}{entry.info}</span>} />
+                <Tab key={entry.key} value={entry.key} disableRipple sx={{ minHeight: 38, minWidth: 0, px: 1.75, color: "var(--ui-text-mut)", fontSize: 14, "&.Mui-selected": { color: "var(--ui-text)" } }} label={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>{entry.icon}{entry.label}{entry.info}</span>} />
               ))}
             </Tabs>
           </AppBar>

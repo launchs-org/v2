@@ -284,7 +284,7 @@ export function GitHubWizard({ project, nav, onClose }: { project: Project; nav:
 
   return (
     <div className="modalbg" onDragOver={(event) => event.preventDefault()} onDrop={(event) => event.preventDefault()} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
-      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="github-wizard-title" tabIndex={-1} style={{ width: "min(760px,100%)", minHeight: 520 }}>
+      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="github-wizard-title" tabIndex={-1} style={{ width: "min(1000px,100%)", minHeight: "min(680px,88vh)" }}>
         <div className="row" style={{ gap: 12, flexWrap: "nowrap" }}>
           <KindIcon kind="deploy" size={36} />
           <div className="grow"><h2 id="github-wizard-title" className="h2" style={{ fontSize: 20 }}>GitHub から公開する</h2><div className="mut" style={{ fontSize: 13 }}>{project.name} に、リポジトリのアプリを起動します。</div></div>
