@@ -3,21 +3,21 @@
 import { createTheme } from "@mui/material/styles"
 
 /**
- * MUI の部品の見た目。Railway のダッシュボードに合わせる(暗い下地、紫の主ボタン、角丸 6px、文字は大文字にしない)。
+ * MUI の部品の見た目。独自の見た目に合わせる(明るい下地、墨色の主ボタン、角丸 8px、文字は大文字にしない)。
  * 色の値は lib/theme.ts と同じ。
  */
 export const muiTheme = createTheme({
   palette: {
-    mode: "dark",
-    primary: { main: "#853bce", light: "#b18cff", dark: "#9a55e0" },
-    error: { main: "#ff6b7a" },
-    warning: { main: "#f5a623" },
-    success: { main: "#3ddc97" },
-    text: { primary: "#f4f3f8", secondary: "#9d9bb4" },
-    divider: "#2d2a42",
-    background: { default: "#13111c", paper: "#1a1826" },
+    mode: "light",
+    primary: { main: "#1c1d24", light: "#2563eb", dark: "#34364a" },
+    error: { main: "#c2362b" },
+    warning: { main: "#b45309" },
+    success: { main: "#15803d" },
+    text: { primary: "#1c1d24", secondary: "#6b6f7b" },
+    divider: "#e4e4df",
+    background: { default: "#f7f7f5", paper: "#ffffff" },
   },
-  shape: { borderRadius: 6 },
+  shape: { borderRadius: 8 },
   typography: {
     fontFamily: 'Inter, "Noto Sans JP", system-ui, sans-serif',
     fontSize: 14,
@@ -26,9 +26,9 @@ export const muiTheme = createTheme({
   components: {
     // ボタン: 影なし。
     MuiButton: { defaultProps: { disableElevation: true }, styleOverrides: { root: { minHeight: 34 } } },
-    // 紙(カード): 影ではなく、薄い線で区切る(MUI の暗いテーマの、白っぽい重ね塗りは消す)。
+    // 紙(カード): 影ではなく、薄い線で区切る。
     MuiPaper: { defaultProps: { elevation: 0 }, styleOverrides: { root: { backgroundImage: "none" } } },
     MuiAppBar: { defaultProps: { elevation: 0, color: "inherit" } },
-    MuiTableCell: { styleOverrides: { head: { fontWeight: 500, color: "#9d9bb4", whiteSpace: "nowrap" } } },
+    MuiTableCell: { styleOverrides: { head: { fontWeight: 500, color: "#6b6f7b", whiteSpace: "nowrap" } } },
   },
 })

@@ -15,13 +15,13 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#13111c",
+  themeColor: "#f7f7f5",
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   // 色の変数は、html に置いて、全体で使う。
   return (
-    <html lang="ja" style={{ ...themeVariables, colorScheme: "dark" } as React.CSSProperties}>
+    <html lang="ja" style={{ ...themeVariables, colorScheme: "light" } as React.CSSProperties}>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />

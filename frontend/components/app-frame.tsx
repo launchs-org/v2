@@ -54,7 +54,7 @@ export function AppFrame({ brand, onBrand, start, end, sections, activeKey, onNa
             <Toolbar sx={{ minHeight: 56, gap: 1, px: { xs: 1.5, sm: 2.5 } }}>
               {/* 印(紫の四角)と名前。 */}
               <button type="button" onClick={onBrand} aria-label={`${brand} の最初の画面へ`} style={{ display: "inline-flex", alignItems: "center", gap: 10, background: "none", border: 0, cursor: "pointer", font: "600 16px/1 var(--ui-font)", color: "var(--ui-text)", padding: "8px 4px" }}>
-                <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 6, background: "linear-gradient(135deg, #9a55e0, #853bce 55%, #5b2a96)", display: "inline-block" }} />
+                <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 6, background: "#1c1d24", display: "inline-block" }} />
                 {brand}
               </button>
               {start}
@@ -87,7 +87,7 @@ export function AccountMenu({ userName, items }: { userName: string; items: { la
   return (
     <>
       <IconButton aria-label="ユーザーメニュー" aria-haspopup="menu" onClick={(event) => setAnchor(event.currentTarget)}>
-        <Avatar sx={{ width: 30, height: 30, fontSize: 13, fontWeight: 600, background: "linear-gradient(135deg, #9a55e0, #5b2a96)", color: "#fff" }}>{userName.slice(0, 1).toUpperCase()}</Avatar>
+        <Avatar sx={{ width: 30, height: 30, fontSize: 13, fontWeight: 600, background: "#1c1d24", color: "#fff" }}>{userName.slice(0, 1).toUpperCase()}</Avatar>
       </IconButton>
       <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)} slotProps={{ paper: { sx: { minWidth: 220, border: "1px solid var(--ui-line)" } } }}>
         <MenuItem disabled sx={{ opacity: "1 !important", fontWeight: 500 }}>{userName}</MenuItem>
