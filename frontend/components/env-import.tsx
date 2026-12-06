@@ -105,7 +105,7 @@ export function EnvImport({ rows, onChange, disabled, savedHint = "まだ保存�
         </div>
       )}
       {notice && (
-        <div className={`badge ${notice.tone === "ok" ? "b-ok" : "b-bad"}`} role="status" style={{ whiteSpace: "normal", borderRadius: 10, padding: "8px 12px", display: "block" }}>
+        <div className={`badge ${notice.tone === "ok" ? "b-ok" : "b-bad"}`} role="status" style={{ whiteSpace: "normal", borderRadius: 6, padding: "8px 12px", display: "block" }}>
           {notice.message}
           {notice.problems.length > 0 && <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{notice.problems.slice(0, 5).map((problem) => <li key={problem}>{problem}</li>)}{notice.problems.length > 5 && <li>ほか {notice.problems.length - 5} 件</li>}</ul>}
         </div>
