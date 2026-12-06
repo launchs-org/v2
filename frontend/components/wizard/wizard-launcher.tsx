@@ -39,7 +39,7 @@ export function WizardLauncher({ project, nav, onClose }: { project: Project; na
   if (mode === "image") return <DeployWizard project={project} nav={nav} onClose={onClose} />
   return (
     <div className="modalbg" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="launcher-title" style={{ width: "min(860px,100%)" }}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="launcher-title" style={{ width: "min(1040px,100%)" }}>
         <div className="row"><h2 id="launcher-title" className="h2 grow" style={{ fontSize: 20 }}>どちらで作りますか?</h2><button className="btn ico ghost" type="button" onClick={onClose} aria-label="閉じる"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
         <div className="mut">{project.name} に、アプリを作ります。</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12 }}>

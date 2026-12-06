@@ -261,7 +261,7 @@ export function TemplateWizard({ project, nav, onClose }: { project: Project; na
 
   return (
     <div className="modalbg" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
-      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="template-wizard-title" tabIndex={-1} style={{ width: "min(820px,100%)", minHeight: 520 }}>
+      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="template-wizard-title" tabIndex={-1} style={{ width: "min(1040px,100%)", minHeight: "min(680px,88vh)" }}>
         <div className="row" style={{ gap: 12, flexWrap: "nowrap" }}>
           {selected && phase !== "pick" ? <TemplateIcon icon={selected.icon} /> : <span className="kind-icon k-deploy" style={{ width: 36, height: 36 }} aria-hidden="true"><Box size={20} /></span>}
           <div className="grow"><h2 id="template-wizard-title" className="h2" style={{ fontSize: 20 }}>{selected && phase !== "pick" ? selected.name : "テンプレートから作る"}</h2><div className="mut" style={{ fontSize: 13 }}>{project.name} に、よく使う構成を、まとめて作ります。</div></div>
