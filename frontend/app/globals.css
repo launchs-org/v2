@@ -1,7 +1,7 @@
-/* 見た目は、Google Cloud のコンソール(Material Design)に合わせる。色と角丸の変数(--ui-*)は、lib/theme.ts にある。 */
+/* 見た目は、独自(明るい生成りの下地、白いカード、墨色の主ボタン、青のアクセント)。色と角丸の変数(--ui-*)は、lib/theme.ts にある。 */
 /* 見た目は、AWS のデザインシステム Google Cloud のコンソール(Material Design)に合わせる。色と角丸の変数(--ui-*)は、lib/theme.ts にある。 */
 body{margin:0;background:var(--ui-bg)}
-.app{--bg:var(--ui-bg);--panel:var(--ui-bg);--panel2:var(--ui-bg-muted);--line:var(--ui-line-soft);--line2:var(--ui-line);--text:var(--ui-text);--mut:var(--ui-text-mut);--faint:var(--ui-text-mut);--ok:var(--ui-ok);--warn:var(--ui-warn);--bad:var(--ui-bad);--info:var(--ui-accent);--ink:var(--ui-on-emphasis);--accent:var(--ui-accent);
+.app{--bg:var(--ui-bg);--panel:var(--ui-bg-muted);--panel2:var(--ui-bg-hover);--card:var(--ui-bg-muted);--border:var(--ui-line);--line:var(--ui-line-soft);--line2:var(--ui-line);--text:var(--ui-text);--mut:var(--ui-text-mut);--faint:var(--ui-text-mut);--ok:var(--ui-ok);--warn:var(--ui-warn);--bad:var(--ui-bad);--info:var(--ui-accent);--ink:var(--ui-on-emphasis);--accent:var(--ui-accent);
  --font-ui:var(--ui-font);--font-code:var(--ui-font-code);
  display:flex;flex-wrap:wrap;height:100vh;min-height:720px;overflow:hidden;background:var(--bg);color:var(--text);font:14px/1.5 var(--font-ui);line-break:strict;overflow-wrap:break-word;text-wrap:pretty}
 .app *{box-sizing:border-box}
@@ -103,7 +103,7 @@ body{margin:0;background:var(--ui-bg)}
 .meter.hot i{background:var(--ui-warn)}
 .step{display:flex;gap:12px;align-items:flex-start;flex:1 1 220px}
 .stepn{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:600 12px var(--font-ui);flex:none;background:var(--panel);border:1px solid var(--line2)}
-.modalbg{position:fixed;inset:0;background:rgba(31,35,40,.45);display:grid;place-items:center;padding:20px;z-index:50}
+.modalbg{position:fixed;inset:0;background:rgba(28,29,36,.4);display:grid;place-items:center;padding:20px;z-index:50}
 .modal{width:min(520px,100%);max-height:92vh;overflow:auto;background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:16px;box-shadow:0 8px 40px rgba(0,7,22,.22)}
 .modal.wide{width:min(860px,100%)}
 .toast{position:fixed;left:24px;bottom:24px;background:var(--ui-bg-dark);color:var(--ui-on-emphasis);border-radius:6px;padding:12px 16px;z-index:60;display:flex;align-items:center;gap:12px;box-shadow:0 4px 20px rgba(0,7,22,.14)}
@@ -132,7 +132,7 @@ body { margin: 0; background: var(--ui-bg-muted); }
 
 /* ===== Railway 風: 色つきのリソースのアイコン、キャンバス、右のパネル、動き ===== */
 .kind-icon { display: inline-grid; place-items: center; flex: none; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--k) 30%, transparent); background: color-mix(in srgb, var(--k) 10%, var(--ui-bg)); color: var(--k); }
-.kind-icon.k-deploy { --k: #7300e5; }
+.kind-icon.k-deploy { --k: #2563eb; }
 .kind-icon.k-volume { --k: var(--ui-warn); }
 .kind-icon.k-ingress { --k: var(--ui-accent); }
 .kind-icon.k-service { --k: var(--ui-ok); }
@@ -153,7 +153,7 @@ body { margin: 0; background: var(--ui-bg-muted); }
 .canvas-wrap { position: relative; flex: 1; min-width: 0; background: var(--ui-bg-muted); }
 .react-flow { --xy-background-color: transparent; }
 .canvas-wrap .react-flow__attribution { display: none; }
-.canvas-hint { position: absolute; left: 16px; bottom: 16px; z-index: 5; display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 8px; background: rgba(255,255,255,.92); border: 1px solid var(--line); color: var(--mut); font-size: 12.5px; backdrop-filter: blur(6px); }
+.canvas-hint { position: absolute; left: 16px; bottom: 16px; z-index: 5; display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--ui-bg-muted) 92%, transparent); border: 1px solid var(--line); color: var(--mut); font-size: 12.5px; backdrop-filter: blur(6px); }
 .canvas-add { position: absolute; right: 16px; top: 16px; z-index: 6; }
 .addmenu { position: absolute; right: 0; top: 46px; width: 260px; padding: 6px; border-radius: 10px; background:var(--ui-bg); border: 1px solid var(--line2); box-shadow: 0 10px 30px rgba(32,33,36,.16); animation: pop .14s ease-out; }
 .addmenu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px; border: 0; border-radius: 8px; background: none; cursor: pointer; text-align: left; }
@@ -170,7 +170,7 @@ body { margin: 0; background: var(--ui-bg-muted); }
 .rf-node .tagrow { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
 .tagchip { min-height: 22px; padding: 0 8px; border-radius: 11px; border: 1px solid var(--line2); background:var(--ui-bg); color: var(--mut); font: 500 11.5px var(--font-code); cursor: pointer; white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .tagchip:hover { background: var(--panel2); }
-.tagchip.on { background: color-mix(in srgb, var(--accent) 16%, #fff); border-color: var(--accent); color: var(--text); }
+.tagchip.on { background: color-mix(in srgb, var(--accent) 22%, var(--ui-bg)); border-color: var(--accent); color: var(--text); }
 .rf-node .tagmore { font-size: 11.5px; color: var(--mut); align-self: center; }
 .tagbar { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px; border-radius: 10px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line2); width: fit-content; max-width: calc(100% - 24px); }
 .rf-node.sel { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent), 0 8px 24px rgba(32,33,36,.10); }
@@ -181,7 +181,7 @@ body { margin: 0; background: var(--ui-bg-muted); }
 .rf-node .pend { position: absolute; top: 10px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--ui-warn); box-shadow: 0 0 0 3px var(--ui-bg-warn); }
 .react-flow__handle { opacity: 0; pointer-events: none; }
 .react-flow__edge-path { stroke: var(--ui-line); stroke-width: 2; }
-.react-flow__edge.live .react-flow__edge-path { stroke: color-mix(in srgb, var(--accent) 55%, #fff); }
+.react-flow__edge.live .react-flow__edge-path { stroke: var(--accent); }
 .react-flow__edge.pending .react-flow__edge-path { stroke-dasharray: 6 5; stroke: var(--ui-warn); }
 .flow-dot { fill: var(--accent); }
 
@@ -267,7 +267,7 @@ body:has(.panel-resize.on) { cursor: col-resize; user-select: none; }
 .alog-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line2); background:var(--ui-bg); color: var(--mut); font-size: 12.5px; cursor: pointer; user-select: none; }
 .alog-toggle:hover { background: var(--panel2); }
 .alog-toggle .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ui-line); }
-.alog-toggle.on { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, #fff); background: color-mix(in srgb, var(--accent) 8%, #fff); }
+.alog-toggle.on { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--ui-bg)); }
 .alog-toggle.on .dot { background: var(--accent); }
 .alog-toggle input { display: none; }
 button.alog-toggle { font-family: inherit; }
@@ -343,7 +343,7 @@ button.alog-toggle { font-family: inherit; }
 .codebox{padding:12px 14px;background:var(--ui-bg-muted);border:1px solid var(--line);border-radius:8px;font:12.5px/1.6 var(--font-code);word-break:break-all;white-space:pre-wrap;user-select:all}
 .scopecard{display:flex;flex-direction:column;gap:2px;width:100%;padding:12px 14px;text-align:left;background:var(--ui-bg);border:1px solid var(--line2);border-radius:8px;cursor:pointer}
 .scopecard:hover{background:var(--panel2)}
-.scopecard.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,#fff);box-shadow:0 0 0 1px var(--accent)}
+.scopecard.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--ui-bg));box-shadow:0 0 0 1px var(--accent)}
 .scopecard b{font-weight:500;color:var(--text)}
 .scopecard span{font-size:12.5px;color:var(--mut)}
 
@@ -351,7 +351,7 @@ button.alog-toggle { font-family: inherit; }
 .stepbar{display:flex;gap:8px;flex-wrap:wrap}
 .stepbar button{flex:1 1 150px;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--ui-bg);cursor:pointer;text-align:left;color:var(--mut);font-weight:500}
 .stepbar button .num{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--panel2);font-size:12px;flex:none}
-.stepbar button.on{border-color:var(--accent);color:var(--text);background:color-mix(in srgb,var(--accent) 8%,#fff)}
+.stepbar button.on{border-color:var(--accent);color:var(--text);background:color-mix(in srgb,var(--accent) 14%,var(--ui-bg))}
 .stepbar button.on .num,.stepbar button.done .num{background:var(--accent);color:#fff}
 .secretrow{display:grid;grid-template-columns:150px 1fr auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:8px}
 .secretrow .nm{font:500 13px var(--font-code)}
@@ -492,59 +492,65 @@ button.alog-toggle { font-family: inherit; }
 }
 
 
-/* ===== 外枠(上のバーは MUI の AppBar、左のナビゲーションは MUI の List。ここは、その置き場所) ===== */
-.shell > .shell-top { flex: none; position: relative; z-index: 60; }
-.workarea { position: relative; display: flex; flex: 1; min-height: 0; }
-.sidenav { flex: none; width: 256px; overflow-y: auto; padding: 8px 0; background: var(--ui-bg); border-right: 1px solid var(--ui-line); }
+/* ===== 外枠(上のバーとタブは MUI の AppBar と Tabs。ここは、その置き場所) ===== */
+.shell > .shell-top { flex: none; border-bottom: 1px solid var(--ui-line); background: var(--ui-bg); }
 .mainarea { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.topbar { position: relative; z-index: 40; display: flex; align-items: center; gap: 12px; flex: none; min-height: 48px; padding: 4px 24px; border-bottom: 1px solid var(--ui-line); background: var(--ui-bg); }
-.topbar-crumbs { flex: 1; min-width: 0; }
-.topbar .popover, .topbar .addmenu { z-index: 50; }
-.counter { display: inline-flex; align-items: center; gap: 4px; min-width: 20px; justify-content: center; padding: 0 6px; margin-inline-start: auto; border-radius: 10px; background: var(--ui-bg-neutral); color: var(--ui-text-mut); font: 500 12px/18px var(--font-ui); }
+.counter { display: inline-flex; align-items: center; gap: 4px; min-width: 20px; justify-content: center; padding: 0 6px; border-radius: 10px; background: var(--ui-bg-neutral); color: var(--ui-text-mut); font: 500 12px/18px var(--font-ui); }
 .counter.warn { background: var(--ui-bg-warn); color: var(--ui-warn); }
 .counter.run { background: var(--ui-bg-info); color: var(--ui-accent); }
-.login-page { height: 100%; width: 100%; overflow: auto; padding: 48px 16px; background: var(--ui-bg-muted); }
-.login-column { max-width: 450px; margin: 0 auto; }
+.login-page { height: 100%; width: 100%; overflow: auto; padding: 56px 16px; background: var(--ui-bg); }
+.login-column { max-width: 420px; margin: 0 auto; }
 .sr-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; }
 
-/* ===== 自前の部品を、Google Cloud のコンソール(Material Design)の見た目に合わせる ===== */
+/* ===== 自前の部品を、Railway の見た目に合わせる ===== */
+body { color-scheme: light; }
 .app a { color: var(--ui-accent); text-decoration: none; }
 .app a:hover { text-decoration: underline; color: var(--ui-link-hover); }
 .app a.btn { color: var(--ui-button-text); text-decoration: none; }
 .app a.btn.primary { color: var(--ui-on-emphasis); }
 .app a.btn.ghost { color: var(--ui-text-mut); }
 .app button.lnk { color: var(--ui-accent); }
-.h1 { font-size: 22px; font-weight: 400; }
-.h2 { font-size: 16px; font-weight: 500; }
-.btn { border-width: 1px; border-radius: var(--ui-radius-button); box-shadow: none; font-weight: 500; letter-spacing: .25px; padding: 0 16px; min-height: 36px; }
-.btn.sm { min-height: 32px; padding: 0 12px; }
+.h1 { font-size: 22px; font-weight: 600; }
+.h2 { font-size: 15px; font-weight: 600; }
+.btn { border-radius: var(--ui-radius-button); box-shadow: none; font-weight: 500; padding: 0 14px; min-height: 34px; }
+.btn.sm { min-height: 30px; padding: 0 11px; }
 .btn.ico { padding: 0; }
-.btn.ghost { border-color: transparent; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--ui-text-mut); }
+.btn.ghost:hover { background: var(--ui-bg-hover); color: var(--ui-text); }
 .btn.primary { background: var(--ui-primary); border-color: var(--ui-primary); color: var(--ui-on-emphasis); }
 .btn.primary:hover { background: var(--ui-primary-hover); border-color: var(--ui-primary-hover); }
 .btn.danger { color: var(--ui-bad); }
-.btn.warn, .btn.warn:hover { background: var(--ui-primary); border-color: var(--ui-primary); }
-.chip { border-radius: 16px; border-color: var(--ui-line); font-weight: 500; }
-.chip.on { background: var(--ui-bg-selected); border-color: var(--ui-bg-selected); color: var(--ui-accent); }
-.inp, .srch { border-color: var(--ui-line-input); border-radius: var(--ui-radius-input); box-shadow: none; }
+.btn.warn, .btn.warn:hover { background: var(--ui-primary); border-color: var(--ui-primary); color: #fff; }
+.chip { border-radius: 16px; }
+.chip.on { background: var(--ui-bg-selected); border-color: var(--ui-line-accent); color: var(--ui-text); }
+.inp, .srch { background: var(--ui-bg); border-color: var(--ui-line-input); border-radius: var(--ui-radius-input); box-shadow: none; color: var(--ui-text); }
+.inp:focus, .srch:focus-within { border-color: var(--ui-line-accent); }
 .card, .applybar { border-radius: var(--ui-radius-container); }
 .card { border-color: var(--ui-line); }
 .pad { padding: 20px; }
-.modal { border-radius: 28px; padding: 24px; }
+.modal { border-radius: 14px; background: var(--ui-bg-muted); border-color: var(--ui-line); }
 .th { background: var(--ui-bg); border-bottom: 1px solid var(--ui-line); font-weight: 500; }
-.tab { color: var(--ui-text-mut); font-weight: 500; border-bottom-width: 3px; }
-.tab.on { color: var(--ui-accent); font-weight: 500; }
+.tab { color: var(--ui-text-mut); font-weight: 500; }
+.tab.on { color: var(--ui-text); border-bottom-color: var(--ui-accent); }
 .badge { border-radius: 12px; }
-.meter { height: 4px; border-radius: 2px; }
+.meter { height: 6px; border-radius: 3px; }
 .meter i { background: var(--ui-primary); }
-.rf-node { border-radius: var(--ui-radius-container); box-shadow: none; }
-.rf-node:hover { box-shadow: 0 1px 2px rgba(60,64,67,.3), 0 1px 3px 1px rgba(60,64,67,.15); transform: none; border-color: var(--ui-line); }
-.canvas-wrap { background: var(--ui-bg-muted); }
-.addmenu, .popover { border-radius: var(--ui-radius-container); box-shadow: 0 1px 2px rgba(60,64,67,.3), 0 2px 6px 2px rgba(60,64,67,.15); }
+.toast { background: var(--ui-bg-neutral); color: var(--ui-text); border: 1px solid var(--ui-line); }
+.codebox, .diff { background: var(--ui-bg); }
+.opt.on { background: var(--ui-bg-selected); }
 
-/* 狭い画面: 左のナビゲーションは、本体の上に重ねて出す。 */
+/* キャンバス: 暗い下地に、点々の格子。カードは、少し明るい面。 */
+.canvas-wrap { background: var(--ui-bg); }
+.rf-node { border-radius: 14px; background: var(--ui-bg-muted); box-shadow: 0 1px 2px rgba(28,29,36,.06); }
+.rf-node:hover { box-shadow: 0 8px 24px rgba(28,29,36,.10); transform: translateY(-1px); border-color: var(--ui-line-accent); }
+.rf-node.hl, .rf-node.sel { border-color: var(--ui-line-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-line-accent) 30%, transparent); }
+.react-flow__edge-path { stroke: #b9bcc6; }
+.react-flow__controls { box-shadow: none; border: 1px solid var(--ui-line); border-radius: 8px; overflow: hidden; }
+.react-flow__controls-button { background: var(--ui-bg-muted); border-bottom: 1px solid var(--ui-line); color: var(--ui-text); fill: var(--ui-text); }
+.react-flow__controls-button:hover { background: var(--ui-bg-hover); }
+.react-flow__controls-button svg { fill: currentColor; }
+.addmenu, .popover { background: var(--ui-bg-muted); border: 1px solid var(--ui-line); border-radius: 12px; box-shadow: 0 12px 32px rgba(28,29,36,.14); }
+.panel { background: var(--ui-bg-muted); }
 @media (max-width: 720px) {
-  .sidenav { position: absolute; inset: 0 auto 0 0; z-index: 55; width: min(280px, 85vw); box-shadow: 0 1px 2px rgba(60,64,67,.3), 0 2px 6px 2px rgba(60,64,67,.15); }
-  .topbar { gap: 6px; padding: 4px 8px; }
-  .login-page { padding: 24px 12px; }
+  .login-page { padding: 32px 12px; }
 }

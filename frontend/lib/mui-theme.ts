@@ -3,31 +3,32 @@
 import { createTheme } from "@mui/material/styles"
 
 /**
- * MUI(Material Design)の部品の見た目。Google Cloud のコンソールに合わせる
- * (青い主ボタン、角丸 4px、文字は大文字にしない、線は薄い灰色)。色の値は lib/theme.ts と同じ。
+ * MUI の部品の見た目。独自の見た目に合わせる(明るい下地、墨色の主ボタン、角丸 8px、文字は大文字にしない)。
+ * 色の値は lib/theme.ts と同じ。
  */
 export const muiTheme = createTheme({
   palette: {
-    primary: { main: "#1a73e8", dark: "#185abc" },
-    error: { main: "#d93025" },
-    warning: { main: "#e37400" },
-    success: { main: "#188038" },
-    text: { primary: "#202124", secondary: "#5f6368" },
-    divider: "#dadce0",
-    background: { default: "#ffffff", paper: "#ffffff" },
+    mode: "light",
+    primary: { main: "#1c1d24", light: "#2563eb", dark: "#34364a" },
+    error: { main: "#c2362b" },
+    warning: { main: "#b45309" },
+    success: { main: "#15803d" },
+    text: { primary: "#1c1d24", secondary: "#6b6f7b" },
+    divider: "#e4e4df",
+    background: { default: "#f7f7f5", paper: "#ffffff" },
   },
-  shape: { borderRadius: 4 },
+  shape: { borderRadius: 8 },
   typography: {
-    fontFamily: 'Roboto, "Noto Sans JP", Arial, sans-serif',
+    fontFamily: 'Inter, "Noto Sans JP", system-ui, sans-serif',
     fontSize: 14,
-    button: { textTransform: "none", fontWeight: 500, letterSpacing: 0.25 },
+    button: { textTransform: "none", fontWeight: 500 },
   },
   components: {
-    // ボタン: 影なし、高さ 36px。
-    MuiButton: { defaultProps: { disableElevation: true }, styleOverrides: { root: { minHeight: 36 } } },
+    // ボタン: 影なし。
+    MuiButton: { defaultProps: { disableElevation: true }, styleOverrides: { root: { minHeight: 34 } } },
     // 紙(カード): 影ではなく、薄い線で区切る。
-    MuiPaper: { defaultProps: { elevation: 0 } },
+    MuiPaper: { defaultProps: { elevation: 0 }, styleOverrides: { root: { backgroundImage: "none" } } },
     MuiAppBar: { defaultProps: { elevation: 0, color: "inherit" } },
-    MuiTableCell: { styleOverrides: { head: { fontWeight: 500, color: "#5f6368", whiteSpace: "nowrap" } } },
+    MuiTableCell: { styleOverrides: { head: { fontWeight: 500, color: "#6b6f7b", whiteSpace: "nowrap" } } },
   },
 })

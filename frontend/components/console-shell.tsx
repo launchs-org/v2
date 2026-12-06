@@ -3,9 +3,7 @@
 import { docsUrl } from "@/lib/docs"
 import { useEffect, useState } from "react"
 import useSWR from "swr"
-import Breadcrumbs from "@mui/material/Breadcrumbs"
 import Button from "@mui/material/Button"
-import Link from "@mui/material/Link"
 import Menu from "@mui/material/Menu"
 import MenuItem from "@mui/material/MenuItem"
 import Switch from "@mui/material/Switch"
@@ -15,7 +13,6 @@ import FolderOutlinedIcon from "@mui/icons-material/FolderOutlined"
 import HubOutlinedIcon from "@mui/icons-material/HubOutlined"
 import InsertChartOutlinedIcon from "@mui/icons-material/InsertChartOutlined"
 import LabelOutlinedIcon from "@mui/icons-material/LabelOutlined"
-import NavigateNextIcon from "@mui/icons-material/NavigateNext"
 import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone"
 import OpenInNewIcon from "@mui/icons-material/OpenInNew"
 import PersonOutlineIcon from "@mui/icons-material/PersonOutlined"
@@ -67,7 +64,7 @@ const LAST_PROJECT_KEY = "launchs.lastProject"
 type ConsoleShellProps = { user: User; onLogout: () => Promise<void> }
 
 /**
- * ログイン後の外枠(Google Cloud のコンソール風)。上は白いバー、左はナビゲーション、本体の上にパンくずと操作。
+ * ログイン後の外枠(Railway 風)。上は暗いバー(ロゴ、ユーザー名 / プロジェクト名、操作)と、その下のタブ。残りは全部、本体。
  * 本体の既定は「構成図」(キャンバス)。カードを押すと、右にパネルが開く。
  *
  * @param props.user ログインしているユーザー。
@@ -81,9 +78,6 @@ export function ConsoleShell({ user, onLogout }: ConsoleShellProps) {
   }, [])
   // スマホでは、構成図の代わりにリソースの表を出すので、名前も合わせる。
   const narrow = useNarrow()
-  // 左のナビゲーションの開閉。広い画面は開いて、狭い画面は閉じて始める。
-  const [navOpen, setNavOpen] = useState(true)
-  useEffect(() => { setNavOpen(!narrow) }, [narrow])
   const [projectId, setProjectId] = useState("")
   const [selection, setSelection] = useState<Selection | null>(null)
   const [deployTab, setDeployTab] = useState<DeployTab>("overview")
@@ -132,46 +126,45 @@ export function ConsoleShell({ user, onLogout }: ConsoleShellProps) {
   /** 左のナビゲーションの項目。 */
   const entry = (key: View, info?: React.ReactNode) => ({ key, label: label(key), icon: ICON[key], info })
 
-  // プロジェクトを開いているときは、その中の画面と、全体の画面を、分けて出す。
+  // 上のタブ: プロジェクトを開いているときは、その中の画面。開いていないときは、全体の画面(全体の画面へは、ユーザーメニューからも行ける)。
   const sections: NavSection[] = inProject && project
-    ? [
-        {
-          title: "プロジェクト",
-          items: PROJECT_TABS.map((key) => entry(key,
-            key === "events" ? <EventsTabBadge project={project} refreshInterval={refreshInterval} />
-              : key === "tasks" ? <TasksTabBadge project={project} refreshInterval={refreshInterval} />
-                : undefined)),
-        },
-        // 「プロジェクト」は、見出しと紛れないように、「プロジェクト一覧」にする。
-        { title: "アカウント", items: ACCOUNT_TABS.map((key) => ({ ...entry(key), label: key === "projects" ? "プロジェクト一覧" : LABEL[key] })) },
-      ]
+    ? [{ items: PROJECT_TABS.map((key) => entry(key,
+        key === "events" ? <EventsTabBadge project={project} refreshInterval={refreshInterval} />
+          : key === "tasks" ? <TasksTabBadge project={project} refreshInterval={refreshInterval} />
+            : undefined)) }]
     : [{ items: ACCOUNT_TABS.map((key) => entry(key, key === "projects" && data ? <span className="counter">{projects.length}</span> : undefined)) }]
 
   // プロジェクトを選ぶメニューを開いている位置(閉じているときは null)。
   const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null)
 
-  // パンくず(プロジェクト > 名前 > 画面)。
-  const crumbs: { text: string; view: View }[] = inProject && project
-    ? [{ text: LABEL.projects, view: "projects" }, { text: project.name, view: "canvas" }, { text: label(view), view }]
-    : [{ text: "Launchs", view: "projects" }, { text: LABEL[view], view }]
-
   return (
     <AppFrame
       brand="Launchs"
       onBrand={() => nav.go("projects")}
-      start={project && (
+      start={(
         <>
-          {/* プロジェクトの選択(Google Cloud のコンソールの、プロジェクトの選択と同じ位置)。 */}
-          <Button color="inherit" aria-label="プロジェクトを切り替え" aria-haspopup="menu" onClick={(event) => setPickerAnchor(event.currentTarget)} endIcon={<ArrowDropDownIcon />} sx={{ ml: 1, maxWidth: { xs: 140, sm: 280 }, border: "1px solid var(--ui-line)", color: "var(--ui-text)", justifyContent: "space-between" }}>
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{project.name}</span>
-          </Button>
-          <Menu anchorEl={pickerAnchor} open={pickerAnchor !== null} onClose={() => setPickerAnchor(null)} slotProps={{ paper: { sx: { minWidth: 240, border: "1px solid var(--ui-line)" } } }}>
-            {projects.map((candidate) => <MenuItem key={candidate.projectId} selected={candidate.projectId === project.projectId} onClick={() => { setPickerAnchor(null); nav.openProject(candidate) }}>{candidate.name}</MenuItem>)}
-          </Menu>
+          {/* 「ユーザー名 / プロジェクト名 ▾」(Railway の、ワークスペースとプロジェクトの並びと同じ)。 */}
+          {!narrow && <span style={{ color: "var(--ui-text-mut)", marginLeft: 8 }}>{user.userName}</span>}
+          {project && (
+            <>
+              {!narrow && <span style={{ color: "var(--ui-line-input)" }}>/</span>}
+              <Button color="inherit" aria-label="プロジェクトを切り替え" aria-haspopup="menu" onClick={(event) => setPickerAnchor(event.currentTarget)} endIcon={<ArrowDropDownIcon />} sx={{ maxWidth: { xs: 130, sm: 260 }, color: "var(--ui-text)", fontWeight: 600, justifyContent: "space-between" }}>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{project.name}</span>
+              </Button>
+              <Menu anchorEl={pickerAnchor} open={pickerAnchor !== null} onClose={() => setPickerAnchor(null)} slotProps={{ paper: { sx: { minWidth: 240, border: "1px solid var(--ui-line)" } } }}>
+                {projects.map((candidate) => <MenuItem key={candidate.projectId} selected={candidate.projectId === project.projectId} onClick={() => { setPickerAnchor(null); nav.openProject(candidate) }}>{candidate.name}</MenuItem>)}
+              </Menu>
+            </>
+          )}
         </>
       )}
       end={(
         <>
+          {project && <TopPending project={project} refreshInterval={refreshInterval} nav={nav} />}
+          <label className="sr-status" style={{ cursor: "pointer", color: "var(--ui-text-mut)" }}>
+            <Switch size="small" checked={polling} onChange={(event) => setPolling(event.target.checked)} slotProps={{ input: { "aria-label": "自動更新の切り替え" } }} />
+            {narrow ? null : "自動更新"}
+          </label>
           {/* 利用者向けのドキュメント(新しいタブで開く)。狭い画面では、ユーザーメニューに入れる。 */}
           {!narrow && <Button color="inherit" href={docsUrl()} target="_blank" rel="noopener noreferrer" endIcon={<OpenInNewIcon fontSize="small" />} sx={{ color: "var(--ui-text-mut)" }}>ドキュメント</Button>}
           <AccountMenu userName={user.userName} items={[
@@ -183,25 +176,8 @@ export function ConsoleShell({ user, onLogout }: ConsoleShellProps) {
       )}
       sections={sections}
       activeKey={view}
-      onNavigate={(key) => { nav.go(key as View); if (narrow) setNavOpen(false) }}
-      navOpen={navOpen}
-      onToggleNav={() => setNavOpen((current) => !current)}
+      onNavigate={(key) => nav.go(key as View)}
     >
-      <div className="topbar">
-        <div className="topbar-crumbs">
-          <Breadcrumbs aria-label="パンくず" separator={<NavigateNextIcon fontSize="small" />} sx={{ fontSize: 14 }}>
-            {crumbs.map((crumb, index) => index < crumbs.length - 1
-              ? <Link key={crumb.text} component="button" type="button" underline="hover" onClick={() => nav.go(crumb.view)} sx={{ fontSize: 14, maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{crumb.text}</Link>
-              : <span key={crumb.text} style={{ color: "var(--ui-text)", fontWeight: 500 }}>{crumb.text}</span>)}
-          </Breadcrumbs>
-        </div>
-        {project && <TopPending project={project} refreshInterval={refreshInterval} nav={nav} />}
-        <label className="sr-status" style={{ cursor: "pointer" }}>
-          <Switch size="small" checked={polling} onChange={(event) => setPolling(event.target.checked)} slotProps={{ input: { "aria-label": "自動更新の切り替え" } }} />
-          {narrow ? null : "自動更新"}
-        </label>
-      </div>
-
       {error && !data && <div className="page"><ErrorState message="API に接続できません。" onRetry={() => void mutate()} /></div>}
       {!data && !error && <div className="page"><LoadingState /></div>}
       {data && view === "projects" && <div className="page"><ProjectsView projects={projects} refreshInterval={refreshInterval} onRefresh={mutate} nav={nav} /></div>}
