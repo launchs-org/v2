@@ -137,6 +137,8 @@ export type LogExportTestResult = { ok: boolean; message: string }
 export type TaskStatus = "running" | "succeeded" | "failed" | "canceled" | "lost"
 /** タスクの手順(Activity)1 つの進み具合。extra は、後始末など、定義に無い手順。 */
 export type TaskStep = { activity: string; label: string; state: "done" | "running" | "failed" | "waiting"; attempt?: number; error?: string; extra?: boolean }
+/** 手順(Activity)を実行した 1 回ぶんの記録。入力と結果は、秘密を伏せた要約。 */
+export type TaskStepRun = { activity: string; label: string; attempt: number; status: "running" | "succeeded" | "failed"; input?: string; result?: string; error?: string; startedAt: string; finishedAt: string | null; durationMs: number }
 /** タスクの進み具合。total が 0 のときは、手順の総数が決まらない(動いた手順だけを出す)。steps は、詳細のときだけ。 */
 export type TaskProgress = { done: number; total: number; current: string; steps?: TaskStep[] }
 export type ProjectTask = {
@@ -144,6 +146,8 @@ export type ProjectTask = {
   projectId: string
   projectName: string
   progress?: TaskProgress
+  /** 手順を実行した記録(試行ごと。詳細のときだけ)。 */
+  steps?: TaskStepRun[]
   kind: string
   resourceId: string
   status: TaskStatus

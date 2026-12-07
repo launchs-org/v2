@@ -36,6 +36,12 @@ type ActivityObserver interface {
 	Observe(requestContext context.Context, workflowID string, runID string) ([]projecttask.ObservedActivity, error)
 }
 
+// ProjectTaskStepStore は、タスクの手順(Activity の試行)の読み出し。実体は repository.ProjectTaskStepRepository。
+type ProjectTaskStepStore interface {
+	// ListByWorkflows は、複数のタスク(Workflow の ID → 実行の ID)の手順を、開始の昇順で返す。
+	ListByWorkflows(requestContext context.Context, runs map[string]string) ([]model.ProjectTaskStep, error)
+}
+
 // maxObservedTasks は、1 回の一覧で、進み具合を読み取る、実行中のタスクの数の上限(Temporal への問い合わせを、抑えるため)。
 const maxObservedTasks = 10
 
@@ -44,6 +50,8 @@ type ProjectTaskService struct {
 	store ProjectTaskStore
 	// observer は、進み具合の読み取り。nil なら、進み具合を出さない。
 	observer ActivityObserver
+	// stepStore は、手順(Activity の試行)の読み出し。nil なら、手順の詳細を出さない。
+	stepStore ProjectTaskStepStore
 	// now は、現在の時刻を返す関数(試験で差し替える)。
 	now func() time.Time
 }
@@ -73,6 +81,56 @@ func (projectTaskService *ProjectTaskService) WithActivityObserver(observer Acti
 		projectTaskService.observer = observer
 	}
 	return projectTaskService
+}
+
+// WithStepStore は、タスクの手順(Activity の試行ごとの時間、入力と結果の要約、失敗の理由)を返せるようにする。
+//
+// 引数:
+//   - stepStore: 手順の読み出し(nil なら、手順の詳細を出さない)。
+//
+// 戻り値:
+//   - 読み出しを持たせた ProjectTaskService(自分自身)。
+func (projectTaskService *ProjectTaskService) WithStepStore(stepStore ProjectTaskStepStore) *ProjectTaskService {
+	// 読み出しを持たせて返す(インターフェースの nil 値を、取り除く)。
+	if stepStore != nil {
+		projectTaskService.stepStore = stepStore
+	}
+	return projectTaskService
+}
+
+// StepsFor は、タスクの手順を、試行ごと(開始の昇順)に返す。読み出せなければ、空を返す(画面の飾りなので、失敗にしない)。
+//
+// 引数:
+//   - requestContext: キャンセルや期限を伝える context。
+//   - tasks: 手順を知りたいタスク。
+//
+// 戻り値:
+//   - タスクの ID → 手順の一覧。
+func (projectTaskService *ProjectTaskService) StepsFor(requestContext context.Context, tasks []model.ProjectTask) map[string][]model.ProjectTaskStep {
+	result := map[string][]model.ProjectTaskStep{}
+	if projectTaskService.stepStore == nil || len(tasks) == 0 {
+		return result
+	}
+	// タスクの Workflow の ID → 実行の ID。
+	runs := make(map[string]string, len(tasks))
+	for _, task := range tasks {
+		runs[task.WorkflowID] = task.RunID
+	}
+	steps, listError := projectTaskService.stepStore.ListByWorkflows(requestContext, runs)
+	if listError != nil {
+		return result
+	}
+	// 実行ごとに、タスクの ID へ振り分ける。
+	taskIDs := make(map[string]string, len(tasks))
+	for _, task := range tasks {
+		taskIDs[task.WorkflowID+"/"+task.RunID] = task.ID
+	}
+	for _, step := range steps {
+		if taskID, found := taskIDs[step.WorkflowID+"/"+step.RunID]; found {
+			result[taskID] = append(result[taskID], step)
+		}
+	}
+	return result
 }
 
 // ProgressFor は、タスクの進み具合を返す。

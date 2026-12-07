@@ -60,4 +60,5 @@
 ```
 - Response (200): 一覧の 1 件と同じ形に、`progress.steps`(手順の一覧)と、`children`(子の Workflow のタスク。開始の昇順。無ければ空の配列)を足したもの
 - Note: `progress.steps` の各要素は `{"activity", "label", "state"(done、running、failed、waiting), "attempt"(動いている手順の、何回目の試行か。2 以上はやり直し), "error"(失敗の理由。整えてある), "extra"(後始末など、定義に無い手順)}`。成功したタスクは、全て done。Temporal の履歴が無い(保存期間を過ぎた)ときは、`progress` を付けない
+- Note: `steps` は、手順を実行した記録(試行ごと。開始の昇順。`project_task_steps`)で、子のタスクにも付く。各要素は `{"activity", "label", "attempt", "status"(running、succeeded、failed), "input"(入力の要約。秘密は伏せる。300 文字まで), "result"(結果の要約), "error", "startedAt", "finishedAt", "durationMs"}`。記録の無い古いタスクでは、省く
 - Note: 他のユーザーのプロジェクト、存在しないタスクは 404
