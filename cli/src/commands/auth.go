@@ -21,28 +21,51 @@ func authCommands() []*cli.Command {
 	return []*cli.Command{
 		{
 			Path: []string{"login"}, Summary: "接続先とトークンを、設定ファイルに保存する", Mutates: false,
-			Description: "launchs の URL と、API トークン(lkt_…)を保存します。トークンは、画面の「アカウント設定 → API トークン」で発行します(権限は、必要なものだけに。AI に渡すものは、プロジェクトを絞って、期限を短く)。\n" +
+			Description: "launchs の URL(例: https://www.shconn.org。https:// は省けます)と、API トークン(lkt_…)を保存します。端末で実行して、URL やトークンを省くと、聞かれます(トークンは、貼り付けても、画面に表示されません。ヘッドレスのサーバーでも、使えます)。トークンは、画面の「アカウント設定 → API トークン」で発行します(権限は、必要なものだけに。AI に渡すものは、プロジェクトを絞って、期限を短く)。\n" +
 				"保存せずに使うなら、環境変数 LAUNCHS_URL と LAUNCHS_TOKEN を設定します(AI やスクリプトには、こちらを勧めます)。保存した設定は、本人だけが読めるファイル(権限 0600)に入ります。",
-			Usage: "--url <URL> [--token <トークン> | --token-stdin]",
+			Usage: "[<URL>] [--url <URL>] [--token <トークン> | --token-stdin]",
 			Flags: []cli.Flag{
 				{Name: "token-stdin", Kind: cli.FlagBool, Description: "トークンを、標準入力から読む(コマンドラインに書かないので、履歴に残らない)"},
 				{Name: "no-verify", Kind: cli.FlagBool, Description: "保存する前の、接続の確認を省く"},
 			},
-			Examples: []string{"launchs login --url https://launchs.example.com --token-stdin < token.txt", "LAUNCHS_URL=https://launchs.example.com LAUNCHS_TOKEN=lkt_… launchs whoami"},
+			Examples: []string{
+				"launchs login https://www.shconn.org            # トークンは、そのあと、画面に表示されずに聞かれます(貼り付け)",
+				"launchs login --url https://launchs.example.com --token-stdin < token.txt",
+				"LAUNCHS_URL=https://launchs.example.com LAUNCHS_TOKEN=lkt_… launchs whoami",
+			},
 			Run: func(ctx *cli.Context) error {
-				// URL とトークンを決める(トークンは、標準入力からも読める)。
-				baseURL := strings.TrimRight(ctx.Global.URL, "/")
+				// 接続先を決める(--url、環境変数 LAUNCHS_URL、最初の位置引数の順)。
+				rawURL := ctx.Global.URL
+				if rawURL == "" && len(ctx.Args) > 0 {
+					rawURL = ctx.Args[0]
+				}
 				token := ctx.Global.Token
 				if ctx.Flags.Bool("token-stdin") {
-					data := make([]byte, 4096)
-					count, _ := ctx.Env.Stdin.Read(data)
-					token = strings.TrimSpace(string(data[:count]))
+					var readError error
+					if token, readError = readTokenFromStdin(ctx.Env.Stdin); readError != nil {
+						return readError
+					}
 				}
-				if baseURL == "" || token == "" {
-					return cli.Usagef("--url と、トークン(--token か --token-stdin)を指定してください")
+				// 端末で人が打っているときだけ、足りないものを聞く(AI やスクリプトは、止まらずに、使い方のエラーになる)。
+				terminal, interactive := terminalFile(ctx.Env.Stdin)
+				if rawURL == "" && interactive {
+					var promptError error
+					if rawURL, promptError = promptLine(ctx, "接続先の URL(例: https://www.shconn.org): "); promptError != nil {
+						return promptError
+					}
 				}
-				if !strings.HasPrefix(baseURL, "http://") && !strings.HasPrefix(baseURL, "https://") {
-					return cli.Usagef("--url は、http:// か https:// で始めてください")
+				baseURL, urlError := normalizeBaseURL(rawURL)
+				if urlError != nil {
+					return urlError
+				}
+				if token == "" && interactive {
+					var promptError error
+					if token, promptError = promptSecret(ctx, "トークン(lkt_…。貼り付けても、画面には表示されません): ", terminal); promptError != nil {
+						return promptError
+					}
+				}
+				if token == "" {
+					return cli.Usagef("トークンを指定してください(--token-stdin、環境変数 LAUNCHS_TOKEN、または、端末での入力)")
 				}
 				// 保存する前に、つながること(と、トークンが使えること)を確かめる。
 				ctx.Global.URL, ctx.Global.Token = baseURL, token
