@@ -10,8 +10,8 @@ import { ErrorState, LoadingState, Modal, ToastNotice } from "@/components/ui-ki
 /** 権限の選択肢(名前と、できることの説明)。 */
 const SCOPE_CHOICES = [
   { value: "read", title: "読み取り専用", description: "一覧や詳細を見るだけ(GET)。状態の監視や、ダッシュボード向け" },
-  { value: "write", title: "全ての操作", description: "作成、更新、削除も含めて、あなたと同じ操作ができる(トークンの管理を除く)。Pod への接続(手元から DB につなぐなど)も含む。有効期間は、90 日まで" },
-  { value: "shell", title: "Pod への接続だけ", description: "手元から、アプリ(Pod)のポートにつなぐ(DB につなぐなど)だけ。他の操作はできない。コンテナの中を操作できる強い権限。有効期間は、90 日まで" },
+  { value: "write", title: "全ての操作", description: "作成、更新、削除も含めて、あなたと同じ操作ができる(トークンの管理を除く)。Pod への接続(手元から DB につなぐなど)も含む" },
+  { value: "shell", title: "Pod への接続だけ", description: "手元から、アプリ(Pod)のポートにつなぐ(DB につなぐなど)だけ。他の操作はできない。コンテナの中を操作できる強い権限。使わなくなったら、失効させる" },
 ] as const
 
 /** 期限の選択肢。 */
@@ -20,13 +20,8 @@ const EXPIRY_CHOICES = [{ value: "30", label: "30 日" }, { value: "90", label: 
 /** scope を、画面に出す短い言葉にする。 */
 const SCOPE_LABEL: Record<string, string> = { read: "読み取り", write: "全ての操作", "deploy:image": "イメージの更新", shell: "Pod への接続" }
 
-/** 「全ての操作」には、Pod への接続(shell)も含めて発行する。この 2 つを持つトークンは、期限が必須で、90 日まで。 */
+/** 「全ての操作」には、Pod への接続(shell)も含めて発行する。期限は、他のトークンと同じく任意(無期限もできる)。 */
 const SCOPES_OF_CHOICE: Record<string, string[]> = { write: ["write", "shell"] }
-
-/** 期限を、90 日までに絞る選択か(shell を含むトークン)。 */
-function needsShortExpiry(choice: string): boolean {
-  return choice === "shell" || choice === "write"
-}
 
 /** トークンの状態(有効、失効、期限切れ)。 */
 export function tokenState(token: ApiToken): "active" | "revoked" | "expired" {
@@ -165,11 +160,11 @@ export function ApiTokenSection({ refreshInterval, projectId }: { refreshInterva
             <label className="lbl">名前(用途のメモ)<input className="inp" value={name} maxLength={100} placeholder="例: GitHub Actions" onChange={(event) => setName(event.target.value)} autoFocus /></label>
             <div className="col" style={{ gap: 8 }}>
               <span className="lbl" style={{ gap: 0 }}>権限</span>
-              {SCOPE_CHOICES.map((choice) => <button key={choice.value} type="button" className={`scopecard ${scope === choice.value ? "on" : ""}`} onClick={() => { setScope(choice.value); if (needsShortExpiry(choice.value) && (days === "" || Number(days) > 90)) setDays("90") }}><b>{choice.title}</b><span>{choice.description}</span></button>)}
+              {SCOPE_CHOICES.map((choice) => <button key={choice.value} type="button" className={`scopecard ${scope === choice.value ? "on" : ""}`} onClick={() => { setScope(choice.value) }}><b>{choice.title}</b><span>{choice.description}</span></button>)}
             </div>
             <div className="col" style={{ gap: 8 }}>
               <span className="lbl" style={{ gap: 0 }}>有効期間</span>
-              <div className="seg">{EXPIRY_CHOICES.filter((choice) => !needsShortExpiry(scope) || (choice.value !== "" && Number(choice.value) <= 90)).map((choice) => <button key={choice.label} type="button" className={days === choice.value ? "on" : ""} onClick={() => setDays(choice.value)}>{choice.label}</button>)}</div>
+              <div className="seg">{EXPIRY_CHOICES.map((choice) => <button key={choice.label} type="button" className={days === choice.value ? "on" : ""} onClick={() => setDays(choice.value)}>{choice.label}</button>)}</div>
             </div>
           </div>
         </Modal>

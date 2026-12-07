@@ -8,7 +8,7 @@ import type { ApiTokenCreateResponse } from "@/lib/types"
 import { CopyButton } from "@/components/api-token-section"
 import { Modal } from "@/components/ui-kit"
 
-/** 有効期間(日)。shell のトークンは、90 日までなので、短めにする。 */
+/** 有効期間(日)。ここで作るトークンは、一時的な接続用なので、短めにする。 */
 const TOKEN_DAYS = 30
 
 /**
