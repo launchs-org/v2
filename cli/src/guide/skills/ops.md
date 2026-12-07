@@ -27,7 +27,7 @@ launchs forward $D 5432 -- psql -h '{host}' -p '{port}' -U app app
 ```
 
 - 必要なトークンは、**scope `shell` を含むもの**(画面の「全ての操作」は含む。deploy の「手元からつなぐ」でも発行できる)。以前に作った `write` だけのトークンでは、つなげない。
-- **先に `launchs whoami --json` で、`canForward`(いまのトークンで forward できるか)を見る**。false なら(以前に作った「全ての操作」のトークンなど)、scope `shell` を含むトークン(画面の「全ての操作」か「Pod への接続だけ」。最長 90 日)を、利用者に発行してもらう。利用者がファイル(0600)に保存したら、**forward のときだけ**、`LAUNCHS_TOKEN="$(cat <ファイル>)" launchs forward …` と、環境変数で上書きする(普段のトークンは、そのまま。値は、会話に出さない)。
+- **先に `launchs whoami --json` で、`canForward`(いまのトークンで forward できるか)を見る**。false なら(以前に作った「全ての操作」のトークンなど)、scope `shell` を含むトークン(画面の「全ての操作」か「Pod への接続だけ」)を、利用者に発行してもらう。利用者がファイル(0600)に保存したら、**forward のときだけ**、`LAUNCHS_TOKEN="$(cat <ファイル>)" launchs forward …` と、環境変数で上書きする(普段のトークンは、そのまま。値は、会話に出さない)。
 - つなげないときは、つなぐ前に、理由が出る(終了コード 3=権限、4=deploy が無い・tunnel が無効の可能性、5=Pod が起動していない、6=tunnel が止まっている)。つなげたあとで通らないときは、標準エラーに `forward: …` が出る。tunnel がサーバーで有効かは、利用者(管理者)に確かめてもらう(自分では、直せない)。
 - psql が無い環境: `docker run --rm --network host postgres:17-alpine psql …`。SSL は `PGSSLMODE=disable`。
 - 流し込む前に、**`pg_dump` でバックアップ**を取る。パスワードは、環境変数 `PGPASSWORD` で渡す(コマンドラインに書かない)。

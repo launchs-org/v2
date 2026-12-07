@@ -39,9 +39,6 @@ const (
 	// コンテナの中を丸ごと操作できる強い権限なので、write には含めない(write でも、つなげない)。/api/v1 の操作は、何も許さない。
 	ScopeShell = "shell"
 
-	// MaximumShellLifetime は、shell を含むトークンの、有効期限の最長(発行から)。期限は、必ず付ける。
-	MaximumShellLifetime = 90 * 24 * time.Hour
-
 	// MinimumSecretLength は、署名の秘密の最低の長さ(バイト)。HS512 のハッシュの長さ(64 バイト)に合わせる。
 	MinimumSecretLength = 64
 
