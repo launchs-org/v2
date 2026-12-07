@@ -269,7 +269,7 @@ func githubError(cause error) error {
 	case errors.Is(cause, github.ErrUnauthorized):
 		return apperror.Wrap(apperror.KindConflict, "GitHub の許可が無効です。接続を解除して、つなぎ直してください", cause)
 	case errors.Is(cause, github.ErrNotManaged):
-		return apperror.Wrap(apperror.KindConflict, github.WorkflowPath+" が、すでにあります。上書きしません", cause)
+		return apperror.Wrap(apperror.KindConflict, "同じ場所に、launchs が作っていない workflow が、すでにあります。上書きしません", cause)
 	case errors.Is(cause, github.ErrInvalidBuildChoice):
 		return apperror.Wrap(apperror.KindInvalidRequest, cause.Error(), cause)
 	}

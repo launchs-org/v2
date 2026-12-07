@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"regexp"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -117,13 +117,17 @@ func (verifier *ActionsVerifier) Verify(requestContext context.Context, token st
 	return ActionsClaims{RepositoryID: repositoryID, WorkflowRef: claims.WorkflowRef}, nil
 }
 
+// managedWorkflowRef は、launchs が差し込む workflow の参照の形。
+var managedWorkflowRef = regexp.MustCompile(`/\.github/workflows/([a-z0-9][a-z0-9-]{0,30}-)?launchs\.yml@`)
+
 // FromManagedWorkflow は、launchs が差し込んだ場所の workflow から実行されたかを返す。
 //
 // 戻り値:
 //   - そうなら true。
 func (claims ActionsClaims) FromManagedWorkflow() bool {
-	// 「所有者/名前/.github/workflows/launchs.yml@ref」の形。
-	return strings.Contains(claims.WorkflowRef, "/"+WorkflowPath+"@")
+	// 「所有者/名前/.github/workflows/launchs.yml@ref」か、「…/<ID>-launchs.yml@ref」の形。
+	// token の宛先は、この launchs の URL だけなので、ほかのインスタンスの workflow の token は、宛先の確認で断られる。
+	return managedWorkflowRef.MatchString(claims.WorkflowRef)
 }
 
 // key は、kid の公開鍵を返す。覚えていなければ、間隔を空けて取り直す。

@@ -206,3 +206,55 @@ func TestPublicRepositoriesAndPermissions(testingContext *testing.T) {
 		testingContext.Errorf("アカウントの選び直しがありません: %s", authorizeURL)
 	}
 }
+
+// TestInstanceWorkflowPath は、インスタンスの ID で、workflow のファイル名が分かれることと、認める workflow の形を確認する。
+func TestInstanceWorkflowPath(testingContext *testing.T) {
+	// ID が無ければ従来の名前、あれば「<ID>-launchs.yml」。
+	if got := (Config{}).WorkflowPath(); got != ".github/workflows/launchs.yml" {
+		testingContext.Errorf("ID なし: %s", got)
+	}
+	if got := (Config{InstanceID: "shconn"}).WorkflowPath(); got != ".github/workflows/shconn-launchs.yml" {
+		testingContext.Errorf("ID あり: %s", got)
+	}
+	// ID の形の検査。
+	for instanceID, valid := range map[string]bool{"": true, "shconn": true, "a-1": true, "Shconn": false, "-a": false, "a/b": false, "a.b": false} {
+		if ValidInstanceID(instanceID) != valid {
+			testingContext.Errorf("%q の検査が違います", instanceID)
+		}
+	}
+	// 別のインスタンスが、同じリポジトリの別のファイルを、上書きしない: ID ごとに、別のパスを調べる。
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		paths = append(paths, request.Method+" "+request.URL.Path)
+		if request.Method == http.MethodGet {
+			writer.WriteHeader(http.StatusNotFound)
+			return
+		}
+		io.WriteString(writer, `{"commit":{"sha":"abc"}}`)
+	}))
+	defer server.Close()
+	repository := Repository{FullName: "someone/app", DefaultBranch: "main"}
+	for _, instanceID := range []string{"", "shconn"} {
+		if _, putError := NewClient(Config{APIBaseURL: server.URL, InstanceID: instanceID}).PutWorkflow(context.Background(), "token", repository, ManagedMarker); putError != nil {
+			testingContext.Fatal(putError)
+		}
+	}
+	joined := strings.Join(paths, "\n")
+	for _, expected := range []string{"PUT /repos/someone/app/contents/.github/workflows/launchs.yml", "PUT /repos/someone/app/contents/.github/workflows/shconn-launchs.yml"} {
+		if !strings.Contains(joined, expected) {
+			testingContext.Errorf("%s がありません:\n%s", expected, joined)
+		}
+	}
+	// 認める workflow の形(従来の名前と、ID つき)。別の名前は認めない。
+	for ref, want := range map[string]bool{
+		"a/b/.github/workflows/launchs.yml@refs/heads/main":        true,
+		"a/b/.github/workflows/shconn-launchs.yml@refs/heads/main": true,
+		"a/b/.github/workflows/other.yml@refs/heads/main":          false,
+		"a/b/.github/workflows/x/launchs.yml@refs/heads/main":      false,
+		"a/b/.github/workflows/Shconn-launchs.yml@refs/heads/main": false,
+	} {
+		if (ActionsClaims{WorkflowRef: ref}).FromManagedWorkflow() != want {
+			testingContext.Errorf("%s の判定が違います", ref)
+		}
+	}
+}
