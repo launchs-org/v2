@@ -46,7 +46,7 @@
 | GET/PUT/PATCH/DELETE | `/projects/:projectId/ingresses/:ingressId` | 取得 / `{"rules":[{"path","serviceId","port"}]}`(全件)/ `{"accessStats":false}` / 削除 |
 | POST | `…/ingresses/:ingressId/apply`、`/discard` | 反映 / 破棄 |
 | GET | `…/ingresses/:ingressId/access-stats?range=`、`/access-logs` | アクセスの集計 / アクセスログ(24 時間) |
-| GET/POST/DELETE | `…/ingresses/:ingressId/domains[/:domainId]` | 自分の名前のホスト名(`{"subdomain":"myapp"}` → `myapp-run.<ドメイン>`) |
+| GET/POST/DELETE | `…/ingresses/:ingressId/domains[/:domainId]` | 自分の名前のホスト名(`{"subdomain":"myapp"}` → `myapp-run.<ドメイン>`)。自分のドメインは `{"hostname":"app.example.com"}`(設定だけ。CNAME を `ingressHost` に向けても、Cloudflare 側の登録までは 404) |
 | GET/POST | `…/ingresses/:ingressId/log-exports` | アクセスログの転送(webhook、Google Drive) |
 
 ## ボリューム・ConfigMap・タグ・テンプレート
