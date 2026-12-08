@@ -121,7 +121,7 @@ export function ApiTokenSection({ refreshInterval, projectId }: { refreshInterva
   // deploy 用のトークン(webhook)は、各 deploy の画面で管理するので、ここには出さない。
   // プロジェクトの画面では、そのプロジェクトに絞ったトークンだけを出す。アカウントの画面では全て(絞ったものには、対象を添える)。
   const tokens = (data?.tokens ?? []).filter((token) => !(token.scope.length === 1 && token.scope[0] === "deploy:image") && (!projectId || token.projects.includes(projectId)))
-  const columns = { "--cols": "1.4fr 120px 1fr 130px 130px 90px 70px" } as React.CSSProperties
+  const columns = { "--cols": "1.2fr 240px 1fr 130px 130px 90px 70px" } as React.CSSProperties
   return (
     <div className="card tscroll"><div className="tinner">
       <div className="pad col" style={{ gap: 6, paddingBottom: 12 }}>

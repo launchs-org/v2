@@ -34,7 +34,7 @@ export function CliSection() {
       </div>
       <div className="col" style={{ gap: 6 }}>
         <div className="row"><b style={{ fontSize: 13 }}>② ログイン(自分のパソコン)</b><span className="grow" /><CopyButton text={loginCommand} /></div>
-        <div className="faint" style={{ fontSize: 12.5 }}>実行すると、トークンを聞かれます。上の「API トークン」で発行したものを貼り付けてください(画面には表示されません)。ブラウザーのないサーバーでも、同じ方法で使えます。</div>
+        <div className="faint" style={{ fontSize: 12.5 }}>実行すると、承認のリンクが表示されます。開いて「許可する」を押すと、トークンをコピーできるので、ターミナルに貼り付けてください(画面には表示されません)。上の「API トークン」で発行したものを貼り付けても構いません。ブラウザーのないサーバーでも、同じ方法で使えます。</div>
         <pre className="codebox" style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{loginCommand}</pre>
       </div>
       <div className="col" style={{ gap: 6 }}>
