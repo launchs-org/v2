@@ -285,12 +285,14 @@
 ```json
 {
   "baseDomain": "launchs.org",
+  "ingressHost": "sunny-jade-cat.launchs.org",
   "domains": [
-    {"domainId": "domain-<uuid>", "hostname": "myapp-run.launchs.org", "status": "verified", "verifiedAt": "2026-11-24T05:00:00Z"}
+    {"domainId": "domain-<uuid>", "hostname": "myapp-run.launchs.org", "external": false, "status": "verified", "verifiedAt": "2026-11-24T05:00:00Z"},
+    {"domainId": "domain-<uuid>", "hostname": "app.example.com", "external": true, "status": "verified", "verifiedAt": "2026-12-08T05:00:00Z"}
   ]
 }
 ```
-- Note: 追加した順。`baseDomain` は、画面が入力欄の後ろに出す。他のユーザーの ingress は 404
+- Note: 追加した順。`baseDomain` は、画面が入力欄の後ろに出す。`ingressHost` は、この ingress の払い出されたホスト名(自分のドメインの CNAME の向け先)。`external` は、自分のドメイン(ベースドメインの下ではない)なら true他のユーザーの ingress は 404
 - Note: 払い出されたホスト名(`host`)は、ここには出ない(`host` は、そのまま使える)
 
 ### 好きな名前のホスト名の追加
@@ -303,6 +305,10 @@
 ```json
 {"subdomain": "myapp"}
 ```
+または、自分のドメイン(外部のドメイン。設定だけ。下の Note)を足すとき
+```json
+{"hostname": "app.example.com"}
+```
 - Response (201): 一覧の 1 件と同じ形。`hostname` は `<subdomain>-run.<baseDomain>`
 - Note: `subdomain` は、前後の空白と大文字を整える。ホスト名ごと貼り付けられたとき(`.<baseDomain>` で終わるとき)は、`.<baseDomain>` と、後ろの `-run` を取り除く。3〜59 文字の、小文字の英数字とハイフン(先頭と末尾はハイフン以外。`xn--` で始まるものは不可)。ドットを含む(外部のドメインを含む)ものは 400。**保存するホスト名は、必ず `<subdomain>-run.<baseDomain>`**(定数 `model.CustomSubdomainSuffix`)。自分たちが使う名前(`api`、`www`、`auth` など)や、払い出しの名前(形容詞-色-動物)は、`-run` で終わらないので、決して重ならない。このため、予約語の検査は無い
 - Note: **追加すると、すぐに有効**(DNS の確認は無い。`*.<baseDomain>` のワイルドカードが、すでに Traefik に届くため)。反映済みのルールがあれば、IngressRoute の作り直し(`StartRouteReapply`)を始める。始められなければ 500 で、追加は取り消す
@@ -313,4 +319,5 @@
 - Delete: /projects/:projectId/ingresses/:ingressId/domains/:domainId
 - Response (200): `{}`
 - Note: 反映済みのルールがあれば、IngressRoute を作り直して、ルーティングからも外す。無ければ 404。他のユーザーのものも 404
-- Note: 外部のドメイン(CNAME で向けるもの)は、まだ扱わない。Cloudflare の側で、ホスト名ごとの登録(Cloudflare for SaaS か、トンネルの Public Hostname)が要るため。テーブル `ingress_domains` の `token`、`verified_at` は、そのときの所有の確認のために残してある
+- Note: **自分のドメイン(外部のドメイン。CNAME で向けるもの)は、`hostname` で追加できる(設定だけ)**。`subdomain` と `hostname` は、どちらか 1 つだけ(両方、どちらも無いときは 400)。`hostname` は、前後の空白、大文字、末尾のドットを整える。形は、ドットで区切った 2 つ以上の部分(小文字の英数字とハイフン。各 63 文字まで、全体で 253 文字まで)。ワイルドカード、IP アドレス、ドット無しの名前、ベースドメイン(とその下)は 400(ベースドメインの下は、`subdomain` で追加する)。
+- Note: **保存して、IngressRoute の Host に加えるだけ**。Cloudflare Tunnel の側(Public Hostname、または、カスタムホスト名)の登録は、しない。利用者が CNAME を `ingressHost` に向けても、Cloudflare に登録するまでは、Traefik に届く前に、Cloudflare が 404 を返す。**DNS での所有の確認も、しない**(追加すると、すぐに有効。確認済みのドメインは、全体で 1 つの ingress だけなので、先に追加した人が使う。同じドメインは 409)。上限(5 つ)は、名前と合わせて数える。テーブル `ingress_domains` の `token` は、将来の所有の確認のために残してある

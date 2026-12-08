@@ -43,3 +43,26 @@ func TestNewIngressDomainToken(testingT *testing.T) {
 		testingT.Errorf("形が正しくない、または重なった: %q %q", first, second)
 	}
 }
+
+// TestValidateExternalHostname は、自分のドメイン(外部のドメイン)の形の検査を確かめる。
+func TestValidateExternalHostname(testingT *testing.T) {
+	// 通るもの。
+	for _, valid := range []string{"example.com", "app.example.com", "a-b.example.co.jp", "xn--n8jok5ay5dzabd5bym9f0cm5685rrjetr6pdxa.jp"} {
+		if validateError := ValidateExternalHostname(valid, "launchs.org"); validateError != nil {
+			testingT.Errorf("%q は通るはず: %v", valid, validateError)
+		}
+	}
+	// 通らないもの(ベースドメインの下、IP、ワイルドカード、ドット無し、記号、空、長すぎる名前、先頭と末尾のハイフン)。
+	for _, invalid := range []string{"", "launchs.org", "app.launchs.org", "192.168.1.1", "*.example.com", "localhost", "a_b.example.com", "a`b.example.com", "-a.example.com", "a-.example.com", "a..example.com", strings.Repeat("a", 64) + ".com", strings.Repeat("a.", 130) + "com"} {
+		if validateError := ValidateExternalHostname(invalid, "launchs.org"); validateError == nil {
+			testingT.Errorf("%q は断るはず", invalid)
+		}
+	}
+}
+
+// TestIsExternalHostname は、ベースドメインの下かどうかの判定を確かめる。
+func TestIsExternalHostname(testingT *testing.T) {
+	if IsExternalHostname("myapp-run.launchs.org", "launchs.org") || !IsExternalHostname("app.example.com", "launchs.org") || !IsExternalHostname("notlaunchs.org", "launchs.org") {
+		testingT.Error("ベースドメインの下だけが、内側のはず")
+	}
+}

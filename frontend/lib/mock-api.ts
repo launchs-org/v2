@@ -604,8 +604,18 @@ export async function mockRequest<T>(path: string, method: string, body?: unknow
             }
           } else if (segments[6] === "domains") {
             const domains = (mockDomainsByIngress[ingress.ingressId] ??= [])
-            if (segments.length === 7 && method === "GET") result = { baseDomain: MOCK_BASE_DOMAIN, domains: clone(domains) }
+            if (segments.length === 7 && method === "GET") result = { baseDomain: MOCK_BASE_DOMAIN, ingressHost: ingress.host, domains: clone(domains) }
             else if (segments.length === 7 && method === "POST") {
+              const ownHostname = String(payload.hostname ?? "").trim().toLowerCase().replace(/\.$/, "")
+              if (ownHostname) {
+                if (!/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(ownHostname) || /^[0-9]+$/.test(ownHostname.split(".").pop() ?? "")) throw new Error("ドメイン名は、小文字の英数字とハイフンだけを、ドットで区切って入力してください(ワイルドカードは使えません)")
+                if (ownHostname === MOCK_BASE_DOMAIN || ownHostname.endsWith(`.${MOCK_BASE_DOMAIN}`)) throw new Error("このサービスのドメインの下の名前は、「名前」で追加してください")
+                if (Object.values(mockDomainsByIngress).some((list) => list.some((item) => item.hostname === ownHostname))) throw new Error("このドメインは、すでに使われています")
+                if (domains.length >= 5) throw new Error("1 つの ingress に付けられるホスト名は、5 つまでです")
+                const ownDomain: IngressDomain = { domainId: newId("domain"), hostname: ownHostname, external: true, status: "verified", verifiedAt: now() }
+                domains.push(ownDomain)
+                result = clone(ownDomain)
+              } else {
               const subdomain = String(payload.subdomain ?? "").trim().toLowerCase().replace(new RegExp(`(-run)?\\.${MOCK_BASE_DOMAIN.replace(".", "\\.")}$`), "")
               if (subdomain.length < 3 || subdomain.length > 59 || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(subdomain)) throw new Error("名前は、3 文字以上 59 文字以内の、小文字の英数字とハイフン(先頭と末尾はハイフン以外)で入力してください")
               const hostname = `${subdomain}-run.${MOCK_BASE_DOMAIN}`
@@ -614,6 +624,7 @@ export async function mockRequest<T>(path: string, method: string, body?: unknow
               const domain: IngressDomain = { domainId: newId("domain"), hostname, status: "verified", verifiedAt: now() }
               domains.push(domain)
               result = clone(domain)
+              }
             } else if (segments.length === 8 && method === "DELETE") {
               if (!domains.some((item) => item.domainId === segments[7])) throw new Error("ホスト名が見つかりません")
               mockDomainsByIngress[ingress.ingressId] = domains.filter((item) => item.domainId !== segments[7])
