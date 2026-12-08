@@ -59,15 +59,15 @@ replicas:
 # イメージのタグ。main に push されるたび、sha-<コミットの短い SHA> と latest が、GHCR に push される(.github/workflows/release.yml)。
 # 本番では、latest ではなく、sha-… を指定して、固定する(どのコミットが動いているかが、分かるように)。
 images:
-  - {name: ghcr.io/launchs-org/v2/backend, newTag: sha-30bce00}
-  - {name: ghcr.io/launchs-org/v2/worker, newTag: sha-30bce00}
-  - {name: ghcr.io/launchs-org/v2/watcher, newTag: sha-30bce00}
-  - {name: ghcr.io/launchs-org/v2/logcollector, newTag: sha-30bce00}
-  - {name: ghcr.io/launchs-org/v2/accessstats, newTag: sha-30bce00}
-  - {name: ghcr.io/launchs-org/v2/exporter, newTag: sha-30bce00}
-  - {name: ghcr.io/launchs-org/v2/tunnel, newTag: sha-30bce00}
-  - {name: ghcr.io/launchs-org/v2/admin, newTag: sha-30bce00}
-  - {name: ghcr.io/launchs-org/v2/github, newTag: sha-30bce00}
-  - {name: ghcr.io/launchs-org/v2/auth, newTag: sha-30bce00}
-  - {name: ghcr.io/launchs-org/v2/frontend, newTag: sha-30bce00}
-  - {name: ghcr.io/launchs-org/v2/migrate, newTag: sha-30bce00}
+  - {name: ghcr.io/launchs-org/v2/backend, newTag: sha-d100358}
+  - {name: ghcr.io/launchs-org/v2/worker, newTag: sha-d100358}
+  - {name: ghcr.io/launchs-org/v2/watcher, newTag: sha-d100358}
+  - {name: ghcr.io/launchs-org/v2/logcollector, newTag: sha-d100358}
+  - {name: ghcr.io/launchs-org/v2/accessstats, newTag: sha-d100358}
+  - {name: ghcr.io/launchs-org/v2/exporter, newTag: sha-d100358}
+  - {name: ghcr.io/launchs-org/v2/tunnel, newTag: sha-d100358}
+  - {name: ghcr.io/launchs-org/v2/admin, newTag: sha-d100358}
+  - {name: ghcr.io/launchs-org/v2/github, newTag: sha-d100358}
+  - {name: ghcr.io/launchs-org/v2/auth, newTag: sha-d100358}
+  - {name: ghcr.io/launchs-org/v2/frontend, newTag: sha-d100358}
+  - {name: ghcr.io/launchs-org/v2/migrate, newTag: sha-d100358}
