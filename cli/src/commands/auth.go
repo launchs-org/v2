@@ -21,7 +21,7 @@ func authCommands() []*cli.Command {
 	return []*cli.Command{
 		{
 			Path: []string{"login"}, Summary: "接続先とトークンを、設定ファイルに保存する", Mutates: false,
-			Description: "launchs の URL(例: https://www.shconn.org。https:// は省けます)と、API トークン(lkt_…)を保存します。端末で実行して、URL やトークンを省くと、聞かれます(トークンは、貼り付けても、画面に表示されません。ヘッドレスのサーバーでも、使えます)。トークンは、画面の「アカウント設定 → API トークン」で発行します(権限は、必要なものだけに。AI に渡すものは、プロジェクトを絞って、期限を短く)。\n" +
+			Description: "launchs の URL(例: https://www.shconn.org。https:// は省けます)と、API トークン(lkt_…)を保存します。端末で実行して、URL やトークンを省くと、聞かれます(トークンは、貼り付けても、画面に表示されません。ヘッドレスのサーバーでも、使えます)。トークンは、表示される承認のリンク(<URL>/cli-login)で「許可する」を押すか、画面の「アカウント設定 → API トークン」で発行します(権限は、必要なものだけに。AI に渡すものは、プロジェクトを絞って、期限を短く)。\n" +
 				"保存せずに使うなら、環境変数 LAUNCHS_URL と LAUNCHS_TOKEN を設定します(AI やスクリプトには、こちらを勧めます)。保存した設定は、本人だけが読めるファイル(権限 0600)に入ります。",
 			Usage: "[<URL>] [--url <URL>] [--token <トークン> | --token-stdin]",
 			Flags: []cli.Flag{
@@ -59,6 +59,8 @@ func authCommands() []*cli.Command {
 					return urlError
 				}
 				if token == "" && interactive {
+					// トークンの取り方として、承認ページのリンクを先に見せる(開いて「許可」を押すと、トークンをコピーできる)。
+					_, _ = fmt.Fprintf(ctx.Env.Stderr, "次のリンクをブラウザーで開き、「許可する」を押して、表示されたトークンをコピーしてください:\n  %s/cli-login\n\n", baseURL)
 					var promptError error
 					if token, promptError = promptSecret(ctx, "トークン(lkt_…。貼り付けても、画面には表示されません): ", terminal); promptError != nil {
 						return promptError
