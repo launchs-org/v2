@@ -15,7 +15,7 @@
 
 - 表は `ingress_domains`(確認済みのホスト名は、全体で 1 つ。部分一意インデックス)。払い出された `ingresses.host` と同じ名前は、追加のトランザクションの中で拒否する。
 - `*.<ベースドメイン>` のワイルドカードが、すでに Traefik に届くので、**所有の確認は無く、追加するとすぐに有効**。worker は、IngressRoute の match を `(Host(払い出し) || Host(追加))` で作る(`worker/src/cluster/ingress_operator.go`)。
-- **外部のドメイン(CNAME で向けるもの)は、扱わない。** 本番は Cloudflare Tunnel なので、Cloudflare が、そのホスト名を知らないと、Traefik に届く前に Cloudflare が 404 を返す(Cloudflare for SaaS のカスタムホスト名の登録、または、トンネルの Public Hostname への追加が要る)。`token` と `verified_at` は、そのときの所有の確認のために残してある。
+- **外部のドメイン(CNAME で向けるもの)は、設定だけできる(`POST …/domains` の `hostname`)。** 保存して IngressRoute の Host に加えるだけで、Cloudflare の側の登録も、DNS での所有の確認もしない。理由と、404 になる仕組みは、次のとおり。本番は Cloudflare Tunnel なので、Cloudflare が、そのホスト名を知らないと、Traefik に届く前に Cloudflare が 404 を返す(Cloudflare for SaaS のカスタムホスト名の登録、または、トンネルの Public Hostname への追加が要る)。`token` と `verified_at` は、そのときの所有の確認のために残してある。
 - 固定の後ろ `-run` があるので、自分たちが使う名前(`api`、`www` など)や、自動の払い出し(形容詞-色-動物。`-run` で終わらない)とは、重ならない。払い出された `ingresses.host` と同じ名前も、念のため、追加のときに拒否する。
 
 ## Traefik とクラスターの用意(利用者がすること)

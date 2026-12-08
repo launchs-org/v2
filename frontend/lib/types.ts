@@ -111,7 +111,7 @@ export type IngressDetail = {
 }
 /** カスタムドメインの所有を確かめるために、DNS に設定してもらう内容。TXT か CNAME の、どちらかでよい。 */
 /** ingress に追加したホスト名 1 件(<利用者が選んだ名前>.<ベースドメイン>)。追加するとすぐに有効(verified)になる。 */
-export type IngressDomain = { domainId: string; hostname: string; status: "pending" | "verified"; verifiedAt: string | null }
+export type IngressDomain = { domainId: string; hostname: string; external?: boolean; status: "pending" | "verified"; verifiedAt: string | null }
 /** アカウントの Google Drive の接続の状態。available は、サーバーで Drive に新しくつなげるか(管理者が、設定しているか)。 */
 export type GoogleDriveStatus = { available: boolean; connected: boolean; accountEmail: string; status: "" | "active" | "reauth_required"; lastError: string }
 /** アクセスログの転送の種類と状態。reauth_required は、Google の再接続が必要。 */

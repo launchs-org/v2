@@ -38,7 +38,7 @@ type IngressSubdomainPolicy interface {
 }
 
 // IngressDomainService は、ingress の追加のホスト名(利用者が選ぶサブドメイン。追加、削除)の処理をまとめる。
-// 外部のドメイン(CNAME で向けるもの)は、Cloudflare の側の登録が要るので、今は扱わない。
+// 外部のドメイン(CNAME で向けるもの)は、AddExternal で、設定だけを行う(Cloudflare の側の登録は、しない)。
 type IngressDomainService struct {
 	// ingressReader は、ingress を読む。
 	ingressReader IngressDomainReader
@@ -139,19 +139,72 @@ func (ingressDomainService *IngressDomainService) Add(requestContext context.Con
 	if ingress.Status == model.IngressStatusDeleting {
 		return model.IngressDomain{}, model.Ingress{}, apperror.New(apperror.KindConflict, "削除中の ingress には、ホスト名を追加できません")
 	}
+	// 保存して、ルーティングに加える。
+	return ingressDomainService.saveAndRoute(requestContext, userID, projectID, ingress, subdomain+model.CustomSubdomainSuffix+"."+baseDomain)
+}
+
+// AddExternal は、ingress に、利用者の自分のドメイン(外部のドメイン。例: app.example.com)を追加し、ルーティングに加える。
+// 設定だけを行う。利用者が CNAME をこの ingress のホスト名に向けても、Cloudflare Tunnel の側(Public Hostname や、カスタムホスト名)に
+// そのドメインが登録されるまでは、Traefik に届く前に Cloudflare が 404 を返す(この処理は、その登録をしない)。
+// DNS での所有の確認もしない。確認済みのドメインは、全体で 1 つの ingress だけ(先に追加した人が、使う)。
+//
+// 引数:
+//   - requestContext: キャンセルや期限を伝える context。
+//   - userID: 持ち主のユーザー ID。
+//   - projectID: プロジェクトの ID。
+//   - ingressID: ingress の ID。
+//   - rawHostname: 利用者が入力したドメイン名(例: app.example.com)。
+//
+// 戻り値:
+//   - 追加したドメインと、ingress。形が不正なら invalid_request。
+//     削除中の ingress、上限、すでに使われているドメインは conflict。IngressRoute の作り直しを始められなければ internal(このとき、追加は取り消す)。
+func (ingressDomainService *IngressDomainService) AddExternal(requestContext context.Context, userID string, projectID string, ingressID string, rawHostname string) (model.IngressDomain, model.Ingress, error) {
+	// ドメイン名を整えて、形を確かめる(ベースドメインの下は、断る)。
+	baseDomain := ""
+	if ingressDomainService.subdomainPolicy != nil {
+		baseDomain = ingressDomainService.subdomainPolicy.BaseDomain()
+	}
+	hostname := model.NormalizeHostname(rawHostname)
+	if validateError := model.ValidateExternalHostname(hostname, baseDomain); validateError != nil {
+		return model.IngressDomain{}, model.Ingress{}, validateError
+	}
+	// ingress を読み、削除中でないことを確かめる。
+	ingress, findError := ingressDomainService.ingressReader.FindByID(requestContext, userID, projectID, ingressID)
+	if findError != nil {
+		return model.IngressDomain{}, model.Ingress{}, findError
+	}
+	if ingress.Status == model.IngressStatusDeleting {
+		return model.IngressDomain{}, model.Ingress{}, apperror.New(apperror.KindConflict, "削除中の ingress には、ドメインを追加できません")
+	}
+	// 保存して、ルーティングに加える。
+	return ingressDomainService.saveAndRoute(requestContext, userID, projectID, ingress, hostname)
+}
+
+// saveAndRoute は、ホスト名を、すぐに有効なものとして保存し、ルーティング(IngressRoute)に加える。
+//
+// 引数:
+//   - requestContext: キャンセルや期限を伝える context。
+//   - userID: 持ち主のユーザー ID。
+//   - projectID: プロジェクトの ID。
+//   - ingress: 付け先の ingress。
+//   - hostname: 付けるホスト名(整え済み)。
+//
+// 戻り値:
+//   - 追加したドメインと、ingress。全体で重なる名前、上限は conflict。IngressRoute の作り直しを始められなければ internal(追加は取り消す)。
+func (ingressDomainService *IngressDomainService) saveAndRoute(requestContext context.Context, userID string, projectID string, ingress model.Ingress, hostname string) (model.IngressDomain, model.Ingress, error) {
 	// 保存する(すぐに有効にする)。全体で重なる名前は、保存のときに conflict になる。
 	token, tokenError := model.NewIngressDomainToken()
 	if tokenError != nil {
 		return model.IngressDomain{}, model.Ingress{}, tokenError
 	}
 	verifiedAt := time.Now()
-	domain := model.IngressDomain{ID: model.IngressDomainIDPrefix + uuid.NewString(), IngressID: ingressID, Hostname: subdomain + model.CustomSubdomainSuffix + "." + baseDomain, Token: token, VerifiedAt: &verifiedAt}
+	domain := model.IngressDomain{ID: model.IngressDomainIDPrefix + uuid.NewString(), IngressID: ingress.ID, Hostname: hostname, Token: token, VerifiedAt: &verifiedAt}
 	if createError := ingressDomainService.domainStore.Create(requestContext, userID, projectID, &domain); createError != nil {
 		return model.IngressDomain{}, model.Ingress{}, createError
 	}
 	// ルーティングに加える。始められなければ、追加を取り消す(見た目だけ有効なホスト名を残さない)。
 	if reapplyError := ingressDomainService.reapplyIfRouted(requestContext, ingress); reapplyError != nil {
-		_, _ = ingressDomainService.domainStore.Delete(requestContext, userID, projectID, ingressID, domain.ID)
+		_, _ = ingressDomainService.domainStore.Delete(requestContext, userID, projectID, ingress.ID, domain.ID)
 		return model.IngressDomain{}, model.Ingress{}, reapplyError
 	}
 	return domain, ingress, nil

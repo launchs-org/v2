@@ -31,6 +31,16 @@ const (
 // Traefik のルールの式(Host(`...`))に埋め込むので、これ以外の文字は、受け付けない。
 var subdomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 
+// externalLabelPattern は、外部のドメインの 1 つの部分(ラベル)の形(小文字の英数字とハイフン。先頭と末尾はハイフンでない)。
+// Traefik のルールの式(Host(`...`))に埋め込むので、これ以外の文字は、受け付けない。
+var externalLabelPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// numericLabelPattern は、数字だけの部分の形(最後の部分が数字だけなら、IP アドレスの形)。
+var numericLabelPattern = regexp.MustCompile(`^[0-9]+$`)
+
+// MaxHostnameLength は、ドメイン名全体の長さの上限(DNS の上限)。
+const MaxHostnameLength = 253
+
 // IngressDomain は、ingress_domains テーブルの 1 行。ingress に付けた、追加のホスト名 1 つ(<利用者が選んだ名前>.<ベースドメイン>)。
 type IngressDomain struct {
 	// ID は、ドメインの ID("domain-" + UUID v4)。
@@ -118,4 +128,57 @@ func ValidateSubdomain(subdomain string) error {
 		return apperror.New(apperror.KindInvalidRequest, "xn-- で始まる名前は、使えません")
 	}
 	return nil
+}
+
+// ValidateExternalHostname は、利用者が入力した、自分のドメイン(外部のドメイン。例: app.example.com)の形を確かめる。
+// 整えたあと(NormalizeHostname)の値を渡す。
+//
+// 引数:
+//   - hostname: 確かめるドメイン名(小文字、末尾のドットなし)。
+//   - baseDomain: こちらのベースドメイン(空なら、この検査はしない)。この下の名前は、「名前」の追加で作るので、ここでは断る。
+//
+// 戻り値:
+//   - 不正なら invalid_request(理由つき)。
+func ValidateExternalHostname(hostname string, baseDomain string) error {
+	// 長さを確かめる。
+	if hostname == "" || len(hostname) > MaxHostnameLength {
+		return apperror.New(apperror.KindInvalidRequest, "ドメイン名は、253 文字以内で入力してください")
+	}
+	// ドットで区切って、2 つ以上の部分(example.com 以上)があることを確かめる。ワイルドカード(*)や、1 つだけの名前は、断る。
+	labels := strings.Split(hostname, ".")
+	if len(labels) < 2 {
+		return apperror.New(apperror.KindInvalidRequest, "ドメイン名は、example.com のように、ドットを含めて入力してください")
+	}
+	// 各部分の形を確かめる(Traefik のルールに埋め込むので、小文字の英数字とハイフン以外は、通さない)。
+	for _, label := range labels {
+		if !externalLabelPattern.MatchString(label) {
+			return apperror.New(apperror.KindInvalidRequest, "ドメイン名は、小文字の英数字とハイフンだけを、ドットで区切って入力してください(ワイルドカードは使えません)")
+		}
+	}
+	// 最後の部分(TLD)が数字だけのものは、IP アドレスなので、断る。
+	if numericLabelPattern.MatchString(labels[len(labels)-1]) {
+		return apperror.New(apperror.KindInvalidRequest, "IP アドレスは使えません。ドメイン名を入力してください")
+	}
+	// こちらのベースドメイン(とその下)は、「名前」の追加で作るものなので、ここでは断る。
+	if baseDomain != "" && (hostname == baseDomain || strings.HasSuffix(hostname, "."+baseDomain)) {
+		return apperror.New(apperror.KindInvalidRequest, "このサービスのドメインの下の名前は、「名前」で追加してください")
+	}
+	return nil
+}
+
+// IsExternalHostname は、ホスト名が、ベースドメインの外(自分のドメイン)かを返す。
+//
+// 引数:
+//   - hostname: ホスト名。
+//   - baseDomain: こちらのベースドメイン。空なら、全て外部とみなす。
+//
+// 戻り値:
+//   - ベースドメインの下でなければ true。
+func IsExternalHostname(hostname string, baseDomain string) bool {
+	// ベースドメインが無ければ、外部とみなす。
+	if baseDomain == "" {
+		return true
+	}
+	// ベースドメインそのもの、または、その下なら、外部ではない。
+	return hostname != baseDomain && !strings.HasSuffix(hostname, "."+baseDomain)
 }
