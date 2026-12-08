@@ -15,7 +15,7 @@
 | 置き場所 | **backend の中**(別のコンテナにはしない)。発行も検証も backend |
 | 形式 | **JWT(HS512)**。検証では HS512 以外(HS256、alg=none)を拒否する。接頭辞 `lkt_` を付けて渡す(ログインの JWT と見分ける) |
 | 署名の秘密 | 環境変数 `API_TOKEN_SECRET`(64 文字以上)。**空なら、機能は無効**(発行も使用も不可)。変えると、発行済みのトークンは全て使えなくなる |
-| 許す操作 | claim `scope`: `read`(GET だけ)、`write`(全て)、`deploy:image`(イメージの更新だけ)、`shell`(Pod への接続 = tunnel。`/api/v1` は何も呼べない。有効期限が必須で、最長 90 日。[cli.md](cli.md)) |
+| 許す操作 | claim `scope`: `read`(GET だけ)、`write`(全て)、`deploy:image`(イメージの更新だけ)、`shell`(Pod への接続 = tunnel。`/api/v1` は何も呼べない。有効期限は任意。[cli.md](cli.md)) |
 | 対象の絞り込み | claim `deploys`、`projects`。どちらかを指定すると、パスの deploy かプロジェクトが範囲内のものだけを許す(対象を持たない操作 `POST /deploy` などは、拒否) |
 | DB で管理するもの | **有効・無効だけ**(`api_tokens`。jti、持ち主、名前、期限、失効の日時、最終使用)。scope などの写しは、一覧の表示用 |
 | 期限 | 発行時に日数で指定(省略は無期限) |

@@ -73,7 +73,13 @@ func loadGitHubConfig() github.Config {
 			redirectURL = "https://" + host + "/api/v1/github/callback"
 		}
 	}
-	return github.Config{ClientID: os.Getenv("GITHUB_OAUTH_CLIENT_ID"), ClientSecret: os.Getenv("GITHUB_OAUTH_CLIENT_SECRET"), RedirectURL: redirectURL}
+	// インスタンスの ID(任意)。同じリポジトリを、複数の launchs が使うとき、workflow のファイル名を分ける。
+	instanceID := strings.TrimSpace(os.Getenv("LAUNCHS_INSTANCE_ID"))
+	if !github.ValidInstanceID(instanceID) {
+		slog.Error("LAUNCHS_INSTANCE_ID は、小文字の英数字とハイフンの 31 文字までにしてください")
+		os.Exit(1)
+	}
+	return github.Config{ClientID: os.Getenv("GITHUB_OAUTH_CLIENT_ID"), ClientSecret: os.Getenv("GITHUB_OAUTH_CLIENT_SECRET"), RedirectURL: redirectURL, InstanceID: instanceID}
 }
 
 // publicBaseURL は、この launchs の公開 URL を LAUNCHS_HOST から作る。

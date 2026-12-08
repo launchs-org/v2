@@ -8,13 +8,10 @@ import type { ApiTokenCreateResponse } from "@/lib/types"
 import { CopyButton } from "@/components/api-token-section"
 import { Modal } from "@/components/ui-kit"
 
-/** 有効期間(日)。shell のトークンは、90 日までなので、短めにする。 */
-const TOKEN_DAYS = 30
-
 /**
  * deploy の「手元からつなぐ」の欄。DB など、アプリのポートに、自分のパソコンからつなぐための、コマンドを作る。
  *
- * 流れ: ポートを決める → [つなぐコマンドを作る] で、この deploy だけにつなげるトークン(scope shell。30 日)を発行する
+ * 流れ: ポートを決める → [つなぐコマンドを作る] で、この deploy だけにつなげるトークン(scope shell。無期限)を発行する
  * → コマンドを見せる(トークンは、このときだけ表示。あとからは、見られない)。
  *
  * @param props.deployId 対象の deploy の ID。
@@ -36,7 +33,7 @@ export function DeployTunnelCard({ deployId }: { deployId: string }) {
     setBusy(true)
     setMessage("")
     try {
-      const result = await api.post<ApiTokenCreateResponse>("/api/v1/api-tokens", { name: `手元から接続 ${deployId.slice(0, 15)}`, scope: ["shell"], deploys: [deployId], expiresInDays: TOKEN_DAYS })
+      const result = await api.post<ApiTokenCreateResponse>("/api/v1/api-tokens", { name: `手元から接続 ${deployId.slice(0, 15)}`, scope: ["shell"], deploys: [deployId] })
       setIssuedToken(result.token)
     } catch (issueError) {
       setMessage(issueError instanceof Error ? issueError.message : "発行できませんでした")
@@ -67,7 +64,7 @@ export function DeployTunnelCard({ deployId }: { deployId: string }) {
           footer={<button className="btn primary" type="button" onClick={() => setIssuedToken(null)}>保存したので閉じる</button>}>
           <div className="col" style={{ gap: 16 }}>
             <div className="note" style={{ padding: "12px 14px", background: "var(--panel2)", borderRadius: 8, fontSize: 13.5 }}>
-              <b>トークンは、このときだけ表示されます。</b><div className="mut">このコマンドには、{TOKEN_DAYS} 日間、この deploy にだけつなげるトークンが入っています。パスワードと同じ秘密なので、他の人に見せないでください。あとから、アカウント設定の「API トークン」で、失効できます。</div>
+              <b>トークンは、このときだけ表示されます。</b><div className="mut">このコマンドには、この deploy にだけつなげるトークン(無期限)が入っています。パスワードと同じ秘密なので、他の人に見せないでください。使わなくなったら、アカウント設定の「API トークン」で、失効させてください。</div>
             </div>
             <div className="col" style={{ gap: 6 }}>
               <div className="row"><b style={{ fontSize: 13 }}>CLI(launchs)を入れている場合は、これだけ</b><span className="grow" /><CopyButton text={cliCommand} label="コマンドをコピー" /></div>

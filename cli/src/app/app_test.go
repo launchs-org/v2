@@ -556,6 +556,34 @@ func TestLoginWhoamiLogout(testingT *testing.T) {
 	}
 }
 
+// TestLoginPositionalURLAndNoPrompt は、login が、URL を位置引数で受けること(パスつきでも、接続先だけにそろえる)、
+// 標準入力が端末でないとき(AI、スクリプト)は、聞かずに、使い方のエラーで終わること、危ない接続先を断ることを確認する。
+func TestLoginPositionalURLAndNoPrompt(testingT *testing.T) {
+	fake := newFakeAPI(testingT)
+	fake.on("GET", "/api/v1/projects", 200, `{"projects":[],"nextCursor":null}`)
+	environment := map[string]string{"LAUNCHS_CONFIG": filepath.Join(testingT.TempDir(), "config.json")}
+	var stdout, stderr bytes.Buffer
+	env := cli.Env{Stdin: strings.NewReader("lkt_pos\n"), Stdout: &stdout, Stderr: &stderr, Getenv: func(name string) string { return environment[name] }, Version: "test"}
+	// 位置引数の URL(末尾のパスは、捨てられる)。保存された URL は、接続先だけ。
+	if code := RunContext(context.Background(), []string{"login", fake.server.URL + "/auth/login", "--token-stdin", "--json"}, env); code != 0 {
+		testingT.Fatalf("位置引数の URL で login できるはず: %d %q", code, stderr.String())
+	}
+	if saved, readError := os.ReadFile(environment["LAUNCHS_CONFIG"]); readError != nil || !strings.Contains(string(saved), `"url": "`+fake.server.URL+`"`) {
+		testingT.Fatalf("接続先だけが保存されるはず: %s %v", saved, readError)
+	}
+	// トークンが無く、標準入力が端末でないときは、聞かずに、使い方のエラー(2)。
+	stderr.Reset()
+	env.Stdin = strings.NewReader("")
+	if code := RunContext(context.Background(), []string{"login", fake.server.URL, "--json"}, env); code != cli.ExitUsage || strings.Contains(stderr.String(), "貼り付けても") {
+		testingT.Fatalf("聞かずに使い方のエラーのはず: %d %q", code, stderr.String())
+	}
+	// 外への http:// は、断る(トークンを、平文で送らないため)。
+	env.Stdin = strings.NewReader("lkt_x")
+	if code := RunContext(context.Background(), []string{"login", "http://www.shconn.org", "--token-stdin", "--json"}, env); code != cli.ExitUsage {
+		testingT.Fatalf("外への http は使い方のエラーのはず: %d", code)
+	}
+}
+
 // TestGuide は、guide が、AI 向けの本文を返し、知らない話題は使い方の間違いになることを確認する。
 func TestGuide(testingT *testing.T) {
 	// 既定は agent。

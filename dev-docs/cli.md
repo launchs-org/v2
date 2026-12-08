@@ -14,7 +14,7 @@
 - **全ての API に届く**: 専用のコマンド(projects、deploys、deploys env、services、ingresses、publish、volumes、templates、quota、forward)に無い操作は、`launchs api <METHOD> <パス> -d JSON`(パスの `/api/v1` は省ける。`--paginate`)。
 - **待つ操作**: `--wait`(deploy、Service、Ingress の状態を、2 秒ごとに見る。`failed` と時間切れは 7)。
 - **forward**: CLI に組み込み(websocat は、要らない)。`launchs forward <deploy> [<ローカル>:]<リモート> [-- コマンド]`。コマンドつきは、つないだ状態で実行し、終了コードを引き継ぐ。`{host}`、`{port}` を置き換える。
-- **認証**: 環境変数 `LAUNCHS_URL`、`LAUNCHS_TOKEN`(AI やスクリプト向け)か、`launchs login`(設定ファイル。権限 0600)。API トークンは、画面で発行する(CLI から発行はできない。発行は、ログインした利用者だけ)。
+- **認証**: 環境変数 `LAUNCHS_URL`、`LAUNCHS_TOKEN`(AI やスクリプト向け)か、`launchs login`(設定ファイル。権限 0600)。API トークンは、画面で発行する(CLI から発行はできない。発行は、ログインした利用者だけ)。**`launchs login` は、URL を位置引数でも受け(`https://` は省ける。パスは捨てる。外への `http://` と、認証情報つきの URL は断る)、端末で省くと、URL とトークンを聞く(トークンは、画面に表示しない。ヘッドレスのサーバーでも貼り付けられる)。端末でないとき(AI、スクリプト)は、聞かずに、使い方のエラーで終わる**。ブラウザで承認する方式(デバイスログイン)は、設計 `dev-docs/device-login.md` のとおり検討したが、**貼り付けを基本にする**ことにした(ヘッドレスのサーバーでも、同じ手順で使えるため)。
 - **スキル**: `launchs skills install [--scope user|project] [--dir] [--force]`、`show [名前]`、`uninstall`。Claude Code の skills の置き場(`~/.claude/skills`。Windows は `USERPROFILE`)に、**4 つ**を置く: `launchs`(基本。`SKILL.md` + `references/` に 4 つのガイド。本文は `cli/src/guide/SKILL.md`)、`launchs-assess`(デプロイ前の判断)、`launchs-deploy`(ビルドから公開)、`launchs-ops`(運用)。後ろの 3 つは `cli/src/guide/skills/{assess,deploy,ops}.md`(frontmatter の `description` が、使う場面を決める)。違う内容があるときは `--force` が無いと上書きしない(5)。**ガイドやスキルを直したら、`skills install --force` で更新できる**。
 - **配布**: `.github/workflows/cli-release.yml`(タグ `cli-v<版>` で、各 OS × amd64/arm64 を作り、Releases に置く。チェックサム付き)と `cli/install.sh`(チェックサムを確かめて置く)。**`install.sh` も、リリースに添える**(ワークフローが、`__LAUNCHS_VERSION__` を、そのリリースの版に置き換えて、`dist/install.sh` にする)。利用者の入口は `https://github.com/launchs-org/v2/releases/latest/download/install.sh`(`main` のファイルには依存しない。版を決めるなら `releases/download/cli-v<版>/install.sh`)。**`latest` は、リポジトリで最後に出したリリースを指すので、CLI 以外のリリースを出すときは、先に、入口を考え直すこと**(今は、リリースは CLI だけ)。`install.sh` は、偽のリリース(`LAUNCHS_RELEASE_BASE=file://…`)で、Linux の通しを確かめた(Mac は、未確認)。**リリースの実機での確認(タグを打って、install.sh を通す)は、まだ**。手元のビルドは `task cli:build`、試験は `task cli:test`。
 - **試験**: `cli/src/app/app_test.go` が、偽の API(httptest)に対して、コマンドを通しで実行する(終了コード、JSON、`--yes`、`--wait`、publish、env のマージ、api、login、guide)。`forward` は、偽の tunnel(WebSocket)で往復を確かめる。**本物の launchs に対する通しの確認は、まだ**。
@@ -107,8 +107,8 @@ URL は、`/api/v1` の外(`/tunnel/v1/…`)。認証は `Authorization: Bearer 
 ## 認証と権限
 
 - **access token(ログインの JWT)と、API トークン(`lkt_…`)の、どちらでも通す**。検証は、既存の共有コード(`shared/jwtverify`、`shared/apitoken`、失効の確認 `APITokenRepository.IsActive`)を使う。
-- **新しい scope `shell`**: `/tunnel/v1/…` の呼び出しだけを許す。`write` は、`/api/v1` の全ての操作を許すが、**サーバーの規則として、`shell` は含まない**(コンテナの中を丸ごと操作できるため。入れたいなら、`shell` を足して発行する)。**画面の「全ての操作」は、`["write","shell"]` で発行する**(期限は必須で、90 日まで。`frontend/components/api-token-section.tsx` の `SCOPES_OF_CHOICE`)。「Pod への接続だけ」は、`["shell"]`。以前に発行した `write` だけのトークンは、forward できない(`launchs whoami` の `canForward` で分かる)。`shell` だけのトークンは、`/api/v1` を呼べない。
-- **`shell` のトークンは、有効期限を必須にする**(最長 90 日)。画面の発行では、deploy かプロジェクトで対象を絞るように勧める(絞らなくても発行はできるが、警告を出す)。
+- **新しい scope `shell`**: `/tunnel/v1/…` の呼び出しだけを許す。`write` は、`/api/v1` の全ての操作を許すが、**サーバーの規則として、`shell` は含まない**(コンテナの中を丸ごと操作できるため。入れたいなら、`shell` を足して発行する)。**画面の「全ての操作」は、`["write","shell"]` で発行する**(期限は任意。`frontend/components/api-token-section.tsx` の `SCOPES_OF_CHOICE`)。「Pod への接続だけ」は、`["shell"]`。以前に発行した `write` だけのトークンは、forward できない(`launchs whoami` の `canForward` で分かる)。`shell` だけのトークンは、`/api/v1` を呼べない。
+- **`shell` のトークンも、有効期限は任意(無期限もできる)**。CLI で使い続けるときに、期限で切れないように。止めるのは、画面からの失効(`DELETE /api-tokens/:id`)。画面の発行では、deploy かプロジェクトで対象を絞るように勧める(絞らなくても発行はできるが、警告を出す)。
 - **持ち主だけ**: deploy → プロジェクト → 持ち主を DB で確かめる。他人の deploy は 404(存在を教えない)。
 - 管理用の止め方: 環境変数 `TUNNEL_ENABLED=false` で、全体を止められる(503)。
 - API トークンの再表示(`reveal`)の対象は、`deploy:image` だけのまま。`shell` のトークンは、発行のときの 1 度だけ(`write` と同じ)。

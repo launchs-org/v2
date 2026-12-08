@@ -49,7 +49,7 @@ func (client *Client) Runs(requestContext context.Context, token string, reposit
 	var result struct {
 		Runs []Run `json:"workflow_runs"`
 	}
-	endpoint := "/repos/" + repository.FullName + "/actions/workflows/launchs.yml/runs?per_page=5"
+	endpoint := "/repos/" + repository.FullName + "/actions/workflows/" + client.config.WorkflowFile() + "/runs?per_page=5"
 	// ブランチの指定があれば、そのブランチの実行だけを見る。
 	if repository.Branch != "" {
 		endpoint += "&branch=" + url.QueryEscape(repository.Branch)

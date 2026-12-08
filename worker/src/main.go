@@ -70,7 +70,7 @@ func run() error {
 	// 全ての Workflow を、プロジェクトのタスクとして記録する(dev-docs/tasks.md)。
 	taskRepository := repository.NewProjectTaskRepository(appDatabase)
 	generalWorker := worker.New(temporalClient, sharedworkflow.TaskQueueGeneral, worker.Options{
-		Interceptors: []interceptor.WorkerInterceptor{tracking.NewTaskInterceptor(taskRepository, appLogger)},
+		Interceptors: []interceptor.WorkerInterceptor{tracking.NewTaskInterceptor(taskRepository, appLogger).WithStepStore(repository.NewProjectTaskStepRepository(appDatabase))},
 	})
 	generalWorker.RegisterWorkflowWithOptions(workflow.DeleteProjectWorkflow, sdkworkflow.RegisterOptions{Name: sharedworkflow.DeleteProjectWorkflowName})
 	// k8s を操作する役を、設定に合わせて選ぶ。
