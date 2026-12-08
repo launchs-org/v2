@@ -6,7 +6,7 @@ import { api, authenticatedFetcher } from "@/lib/api"
 import { relativeTime } from "@/lib/event-hints"
 import { shortDateTime } from "@/lib/format-date"
 import type { Nav } from "@/lib/nav"
-import type { Project, ProjectTask, ProjectTaskListResponse, TaskProgress, TaskStatus, TaskStep } from "@/lib/types"
+import type { Project, ProjectTask, ProjectTaskListResponse, TaskProgress, TaskStatus, TaskStep, TaskStepRun } from "@/lib/types"
 import { ErrorState, LoadingState } from "@/components/ui-kit"
 
 /** 1 回に取る件数(API の上限)。 */
@@ -82,22 +82,55 @@ function ProgressBar({ progress, status }: { progress: TaskProgress; status: Tas
 }
 
 /**
- * 手順(Activity)の一覧。終わった手順は緑のチェック、動いている手順は回転マーク、失敗は赤、これからの手順は白抜きの丸。
+ * 手順(Activity)の一覧。GitHub Actions のように、手順ごとに、状態の印、かかった時間を出し、押すと、入力・結果・試行の履歴が開く。
+ * 終わった手順は緑のチェック、動いている手順は回転マーク、失敗は赤、これからの手順は白抜きの丸。
  *
- * @param props.steps 手順。
+ * @param props.steps 手順(これから動くものを含む)。
+ * @param props.runs 手順を実行した記録(試行ごと)。
  */
-function StepList({ steps }: { steps: TaskStep[] }) {
-  // 1 行ずつ、状態に合う印と、やり直しの回数、失敗の理由を出す。
+function StepList({ steps, runs }: { steps: TaskStep[]; runs: TaskStepRun[] }) {
+  // 開いている手順。失敗した手順は、最初から開く。
+  const [opened, setOpened] = useState<Set<string>>(new Set())
+  // 手順ごとの実行の記録に分ける。
+  const runsOf = (activity: string) => runs.filter((run) => run.activity === activity)
   return (
     <ul className="tsteps">
-      {steps.map((step) => (
-        <li key={step.activity} className={`${step.state === "waiting" ? "waiting" : ""} ${step.extra ? "extra" : ""}`}>
-          <span className={`mark ${step.state}`} aria-hidden>{step.state === "done" ? "✓" : step.state === "failed" ? "✕" : step.state === "running" ? <span className="spinner lg" /> : ""}</span>
-          <span>{step.label}{step.extra ? "(後始末)" : ""}</span>
-          {step.state === "running" && (step.attempt ?? 1) > 1 && <span className="attempt">{step.attempt} 回目の試行</span>}
-          {step.error && <span className="why">{step.error}</span>}
-        </li>
-      ))}
+      {steps.map((step) => {
+        const list = runsOf(step.activity)
+        const last = list[list.length - 1]
+        const detailed = list.length > 0
+        const isOpen = opened.has(step.activity) || (step.state === "failed" && !opened.has(`-${step.activity}`))
+        // 開閉を切り替える(失敗の手順を閉じたときは、閉じた印を残す)。
+        const flip = () => setOpened((current) => {
+          const next = new Set(current)
+          if (isOpen) { next.delete(step.activity); next.add(`-${step.activity}`) } else { next.add(step.activity); next.delete(`-${step.activity}`) }
+          return next
+        })
+        return (
+          <li key={step.activity} className={`${step.state === "waiting" ? "waiting" : ""} ${step.extra ? "extra" : ""}`}>
+            <div className="trow" role={detailed ? "button" : undefined} tabIndex={detailed ? 0 : undefined} aria-expanded={detailed ? isOpen : undefined} onClick={detailed ? flip : undefined} onKeyDown={detailed ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); flip() } } : undefined}>
+              <span className={`mark ${step.state}`} aria-hidden>{step.state === "done" ? "✓" : step.state === "failed" ? "✕" : step.state === "running" ? <span className="spinner lg" /> : ""}</span>
+              <span className="grow">{step.label}{step.extra ? "(後始末)" : ""}</span>
+              {step.state === "running" && (step.attempt ?? 1) > 1 && <span className="attempt">{step.attempt} 回目の試行</span>}
+              {last && <span className="faint mono dur">{formatDuration(list.reduce((sum, run) => sum + run.durationMs, 0))}</span>}
+              {detailed && <span className="faint caret" aria-hidden>{isOpen ? "▾" : "▸"}</span>}
+            </div>
+            {step.error && !isOpen && <span className="why">{step.error}</span>}
+            {isOpen && detailed && (
+              <div className="tstep-body">
+                {list.map((run) => (
+                  <div key={`${run.activity}-${run.attempt}`} className="trun">
+                    <div className="mono faint">{list.length > 1 ? `試行 ${run.attempt} · ` : ""}{shortDateTime(run.startedAt)} · {run.status === "running" ? "実行中" : run.status === "succeeded" ? "成功" : "失敗"} · {formatDuration(run.durationMs)}</div>
+                    {run.input && <div><b>入力</b> <span className="mono">{run.input}</span></div>}
+                    {run.result && <div><b>結果</b> <span className="mono">{run.result}</span></div>}
+                    {run.error && <div className="why"><b>理由</b> {run.error}</div>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -289,7 +322,7 @@ export function TasksView({ project, projects, refreshInterval, nav }: TasksView
                               {task.error && <div className="reason">{task.error}</div>}
                               {task.status === "failed" && <div className="mut" style={{ fontSize: 12.5, marginTop: 6 }}>原因の手がかりは、「イベント」タブ(イメージの取得、配置、起動の失敗)や、「ログ」タブにあります。</div>}
                               {!task.error && task.status === "lost" && <div className="mut" style={{ fontSize: 13 }}>終わりの記録が付いていません(worker が止まった、または、時間切れの可能性があります)。</div>}
-                              {detail && detail.taskId === task.taskId && (detail.progress?.steps?.length ?? 0) > 0 && <StepList steps={detail.progress?.steps ?? []} />}
+                              {detail && detail.taskId === task.taskId && (detail.progress?.steps?.length ?? 0) > 0 && <StepList steps={detail.progress?.steps ?? []} runs={detail.steps ?? []} />}
                               <div className="meta mono">開始 {shortDateTime(task.startedAt)}{task.finishedAt ? ` · 終了 ${shortDateTime(task.finishedAt)}` : ""} · Workflow {task.workflowId}</div>
                               {detail && detail.taskId === task.taskId && (detail.children?.length ?? 0) > 0 && (
                                 <ul>

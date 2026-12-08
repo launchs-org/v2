@@ -23,8 +23,11 @@ import (
 // Scope は、利用者に求める権限(public リポジトリの読み書きと、workflow ファイルの変更)。
 const Scope = "public_repo workflow"
 
-// WorkflowPath は、差し込む workflow の置き場所。
-const WorkflowPath = ".github/workflows/launchs.yml"
+// WorkflowDirectory は、workflow を置くフォルダー。
+const WorkflowDirectory = ".github/workflows/"
+
+// WorkflowPath は、インスタンスの ID が無いときの、差し込む workflow の置き場所(従来の名前)。
+const WorkflowPath = WorkflowDirectory + "launchs.yml"
 
 // requestTimeout は、GitHub への 1 回の通信の上限。
 const requestTimeout = 20 * time.Second
@@ -61,6 +64,45 @@ type Config struct {
 	APIBaseURL string
 	// RegistryBaseURL は、コンテナレジストリの接続先(空なら ghcr.io。試験で差し替える)。
 	RegistryBaseURL string
+	// InstanceID は、この launchs(インスタンス)の ID。空でなければ、workflow のファイル名が「<ID>-launchs.yml」になり、
+	// 同じリポジトリを、複数の launchs(launchs.org と shconn.org など)が、別々のファイルで使える。空なら、従来の「launchs.yml」。
+	InstanceID string
+}
+
+// WorkflowFile は、差し込む workflow のファイル名を返す。
+//
+// 戻り値:
+//   - InstanceID があれば「<ID>-launchs.yml」、無ければ「launchs.yml」。
+func (config Config) WorkflowFile() string {
+	// ID が無ければ、従来の名前のまま(すでに差し込んだものを、そのまま使えるように)。
+	if config.InstanceID == "" {
+		return "launchs.yml"
+	}
+	return config.InstanceID + "-launchs.yml"
+}
+
+// WorkflowPath は、差し込む workflow のリポジトリ内のパスを返す。
+//
+// 戻り値:
+//   - 「.github/workflows/」と、WorkflowFile。
+func (config Config) WorkflowPath() string {
+	// フォルダーとファイル名をつなぐ。
+	return WorkflowDirectory + config.WorkflowFile()
+}
+
+// instanceIDPattern は、InstanceID に使える形。ファイル名と workflow の参照に、安全に入る文字だけ。
+var instanceIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,30}$`)
+
+// ValidInstanceID は、InstanceID として使える文字列かを返す(空は、使わない指定なので正しい)。
+//
+// 引数:
+//   - instanceID: 確かめる ID。
+//
+// 戻り値:
+//   - 使えれば true。
+func ValidInstanceID(instanceID string) bool {
+	// 空か、決めた形だけを認める。
+	return instanceID == "" || instanceIDPattern.MatchString(instanceID)
 }
 
 // Enabled は、機能を使える設定がそろっているかを返す。
@@ -359,7 +401,7 @@ func (client *Client) Tree(requestContext context.Context, token string, reposit
 // 副作用: 利用者のリポジトリに、コミットが 1 つ増える。
 func (client *Client) PutWorkflow(requestContext context.Context, token string, repository Repository, content string) (string, error) {
 	// 置き場所の API のパス。
-	path := "/repos/" + repository.FullName + "/contents/" + WorkflowPath
+	path := "/repos/" + repository.FullName + "/contents/" + client.config.WorkflowPath()
 	// ブランチの指定があれば、そのブランチのファイルを調べる。
 	query := ""
 	if repository.Branch != "" {

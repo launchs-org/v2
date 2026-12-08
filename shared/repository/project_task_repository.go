@@ -409,6 +409,9 @@ func (projectTaskRepository *ProjectTaskRepository) Prune(requestContext context
 		{`DELETE FROM project_tasks WHERE id IN (
 		    SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY project_id ORDER BY started_at DESC, id DESC) AS position FROM project_tasks) ranked
 		    WHERE position > ?)`, []any{maxPerProject}},
+		// 消えたタスクの手順(project_task_steps)も、消す。
+		{`DELETE FROM project_task_steps WHERE NOT EXISTS (
+		    SELECT 1 FROM project_tasks WHERE project_tasks.workflow_id = project_task_steps.workflow_id AND project_tasks.run_id = project_task_steps.run_id)`, nil},
 	}
 	for _, statement := range statements {
 		if deleteError := projectTaskRepository.database.WithContext(requestContext).Exec(statement.sql, statement.arguments...).Error; deleteError != nil {

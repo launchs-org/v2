@@ -20,6 +20,7 @@ type ProjectTaskUseCase interface {
 	ListAll(requestContext context.Context, userID string, filter repository.TaskFilter, limit int, after *pagination.Position) ([]model.ProjectTask, *pagination.Position, repository.TaskCounts, time.Time, error)
 	Get(requestContext context.Context, userID string, projectID string, taskID string) (model.ProjectTask, []model.ProjectTask, time.Time, error)
 	ProgressFor(requestContext context.Context, tasks []model.ProjectTask, withSteps bool, runningOnly bool) map[string]projecttask.Progress
+	StepsFor(requestContext context.Context, tasks []model.ProjectTask) map[string][]model.ProjectTaskStep
 }
 
 // ProjectTaskResponse は、タスク 1 件のレスポンス。
@@ -58,6 +59,63 @@ type ProjectTaskResponse struct {
 
 	// Children は、子の Workflow のタスク(詳細のときだけ)。
 	Children []ProjectTaskResponse `json:"children,omitempty"`
+
+	// Steps は、手順(Activity)の試行ごとの記録(詳細のときだけ。開始の昇順。動いた手順だけで、まだ始まっていない手順は Progress.Steps にある)。
+	Steps []TaskStepResponse `json:"steps,omitempty"`
+}
+
+// TaskStepResponse は、手順(Activity)の 1 回の試行の、レスポンス。
+type TaskStepResponse struct {
+	// Activity は、Activity の名前。Progress.Steps の activity と対応する。
+	Activity string `json:"activity"`
+
+	// Label は、画面に出す名前(手順の定義に無ければ、Activity の名前)。
+	Label string `json:"label"`
+
+	// Attempt は、何回目の試行か(1 から。2 以上はやり直し)。
+	Attempt int `json:"attempt"`
+
+	// Status は、状態(running、succeeded、failed)。
+	Status string `json:"status"`
+
+	// Input と Result は、入力と結果の要約(秘密を含みうる項目は、出さない)。
+	Input  string `json:"input"`
+	Result string `json:"result"`
+
+	// Error は、失敗の理由(失敗したときだけ。秘密を含みうる部分は伏せてある)。
+	Error string `json:"error"`
+
+	// StartedAt と FinishedAt は、試行の開始と終了の日時(動いている間は、終了が null)。
+	StartedAt  time.Time  `json:"startedAt"`
+	FinishedAt *time.Time `json:"finishedAt"`
+
+	// DurationMs は、かかった時間(ミリ秒。動いている間は、いままでの時間)。
+	DurationMs int64 `json:"durationMs"`
+}
+
+// newTaskStepResponses は、手順の試行を、レスポンスの形にする。
+//
+// 引数:
+//   - workflowType: タスクの Workflow の型の名前(表示名の決定に使う)。
+//   - steps: 手順の試行(開始の昇順)。
+//   - now: 現在の日時(動いている間の時間の計算に使う)。
+//
+// 戻り値:
+//   - レスポンスの一覧(無ければ nil)。
+func newTaskStepResponses(workflowType string, steps []model.ProjectTaskStep, now time.Time) []TaskStepResponse {
+	if len(steps) == 0 {
+		return nil
+	}
+	responses := make([]TaskStepResponse, 0, len(steps))
+	for _, step := range steps {
+		end := now
+		if step.FinishedAt != nil {
+			end = *step.FinishedAt
+		}
+		responses = append(responses, TaskStepResponse{Activity: step.ActivityType, Label: projecttask.LabelOf(workflowType, step.ActivityType), Attempt: step.Attempt, Status: step.Status,
+			Input: step.InputSummary, Result: step.ResultSummary, Error: step.Error, StartedAt: step.StartedAt, FinishedAt: step.FinishedAt, DurationMs: end.Sub(step.StartedAt).Milliseconds()})
+	}
+	return responses
 }
 
 // TaskCountsResponse は、タスクの数(上のバーの表示に使う)。
@@ -228,13 +286,17 @@ func (projectTaskController *ProjectTaskController) Get(echoContext *echo.Contex
 	}
 	// 本人と子の、進み具合(手順の一覧つき)を読み取る。
 	progress := projectTaskController.projectTaskUseCase.ProgressFor(echoContext.Request().Context(), append([]model.ProjectTask{task}, children...), true, false)
+	// 本人と子の、手順(試行ごとの記録)を読み取る。
+	steps := projectTaskController.projectTaskUseCase.StepsFor(echoContext.Request().Context(), append([]model.ProjectTask{task}, children...))
 	response := newProjectTaskResponse(task, now)
+	response.Steps = newTaskStepResponses(task.WorkflowType, steps[task.ID], now)
 	if taskProgress, found := progress[task.ID]; found {
 		response.Progress = &taskProgress
 	}
 	response.Children = make([]ProjectTaskResponse, 0, len(children))
 	for _, child := range children {
 		item := newProjectTaskResponse(child, now)
+		item.Steps = newTaskStepResponses(child.WorkflowType, steps[child.ID], now)
 		if childProgress, found := progress[child.ID]; found {
 			item.Progress = &childProgress
 		}

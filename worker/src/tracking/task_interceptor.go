@@ -65,6 +65,8 @@ type TaskInterceptor struct {
 	interceptor.WorkerInterceptorBase
 	store     TaskStore
 	appLogger *slog.Logger
+	// steps は、手順(Activity の試行)の保存先。nil なら、手順は記録しない。
+	steps StepStore
 }
 
 // NewTaskInterceptor は、TaskInterceptor を作る。

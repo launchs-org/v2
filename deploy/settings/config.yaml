@@ -8,6 +8,9 @@ metadata:
 data:
   # launchs 本体のホスト名(IngressRoute の Host。kustomization.yaml の replacements が、ここから取る)。
   LAUNCHS_HOST: www.shconn.org
+  # この launchs(インスタンス)の ID(任意。小文字の英数字とハイフン)。GitHub 連携が差し込む workflow が「.github/workflows/<ID>-launchs.yml」になり、
+  # 同じリポジトリを、複数の launchs(launchs.org と shconn.org など)が、別々のファイルで使える。空なら、従来の「launchs.yml」(すでに差し込んだものは、そのまま使える)。
+  LAUNCHS_INSTANCE_ID: ""
   # ingress に払い出すホスト名の、ベースドメイン(<形容詞>-<色>-<動物>.<ベースドメイン>)と、払い出さないサブドメイン。
   INGRESS_BASE_DOMAIN: shconn.org
   INGRESS_RESERVED_SUBDOMAINS: www,api,app,auth,admin,registry,logs,mail,static,docs,status,traefik,dashboard

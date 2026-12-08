@@ -2,7 +2,7 @@
 
 ## GitHub からのデプロイ (/github)
 
-利用者の許可(OAuth App。scope `public_repo workflow`)で、public リポジトリの選んだブランチに、ビルドして ghcr.io に push する workflow(`.github/workflows/launchs.yml`)を差し込み、ビルドを待って、起動して、公開する。共通ルールは [common.md](common.md)。実際の URL は `/api/v1/github…`。
+利用者の許可(OAuth App。scope `public_repo workflow`)で、public リポジトリの選んだブランチに、ビルドして ghcr.io に push する workflow(`.github/workflows/launchs.yml`。環境変数 `LAUNCHS_INSTANCE_ID` を決めると、`<ID>-launchs.yml`)を差し込み、ビルドを待って、起動して、公開する。共通ルールは [common.md](common.md)。実際の URL は `/api/v1/github…`。
 
 - **別のコンテナ `github/` が受け持つ**(backend ではない)。API は複数で動き、見回りは、advisory lock(鍵 7100005)を取った 1 つだけが行う。
 - **ログインした利用者だけ**(API トークンは使えない)。ただし `/github/hooks/build` は、GitHub Actions の OIDC token で確かめる。
@@ -98,3 +98,6 @@
 - 公開中の確認は 1 分ごと。知らせが一度でも届いたアプリは 5 分ごと(知らせが届かないときの保険)で、知らせが届けばすぐ確認する。
 - 自動の反映は、deploy に利用者の未反映の起動設定があるときは、待つ(`message` で知らせる)。
 - deploy かプロジェクトが削除されたら、記録も消える。
+
+## インスタンスごとの workflow のファイル名
+同じリポジトリを、複数の launchs(launchs.org と shconn.org など)で使うと、同じ `launchs.yml` を取り合い、お互いの通知先を上書きしてしまう。そこで、環境変数 `LAUNCHS_INSTANCE_ID`(小文字の英数字とハイフン、31 文字まで。`deploy/settings/config.yaml`)を決めると、差し込む workflow が `.github/workflows/<ID>-launchs.yml` になり、ビルドの実行の問い合わせも、そのファイルを見る。**空なら、従来の `launchs.yml`**(すでに差し込んだものは、そのまま使える)。ビルドの知らせ(`POST /api/v1/github/hooks/build`)は、`launchs.yml` と `<ID>-launchs.yml` のどちらの workflow からも受け付ける(token の宛先が、この launchs の URL だけなので、ほかのインスタンスの token は、宛先の確認で断られる)。
